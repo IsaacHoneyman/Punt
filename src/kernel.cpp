@@ -1,7 +1,8 @@
-#include "frame_buffer.hpp"
-#include "limine.h"
-#include "serial.hpp"
-#include "x86.hpp"
+#include "drivers/frame_buffer.hpp"
+#include "boot/limine.h"
+#include "drivers/serial.hpp"
+#include "cpu/x86.hpp"
+#include "cpu/gdt.hpp"
 #include <stddef.h>
 
 // --- Limine requests ---
@@ -25,6 +26,7 @@ extern "C" void kmain() {
         halt();
 
     serialInit(); // init serial (debug connection)
+    GlobalDescriptorTable::init(); // init gdt (kernel/userspace boundaries)
 
     if (!limineFbRequest.response ||
         limineFbRequest.response->framebuffer_count == 0)

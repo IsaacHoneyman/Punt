@@ -1,9 +1,9 @@
-#include "frame_buffer.hpp"
-#include "font.hpp"
-#include "limine.h"
-#include "serial.hpp"
-#include "types.hpp"
-#include "util.hpp"
+#include "drivers/frame_buffer.hpp"
+#include "drivers/font.hpp"
+#include "boot/limine.h"
+#include "drivers/serial.hpp"
+#include "lib/types.hpp"
+#include "lib/util.hpp"
 
 FrameBuffer& FrameBuffer::get() {
     static constinit FrameBuffer instance{};

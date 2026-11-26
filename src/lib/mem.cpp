@@ -1,5 +1,5 @@
-#include "mem.hpp"
-#include "types.hpp"
+#include "lib/mem.hpp"
+#include "lib/types.hpp"
 
 extern "C" {
 

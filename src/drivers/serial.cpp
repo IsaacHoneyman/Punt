@@ -1,5 +1,5 @@
-#include "serial.hpp"
-#include "x86.hpp"
+#include "drivers/serial.hpp"
+#include "cpu/x86.hpp"
 
 // --- UART (Universal Asynchronous Receiver/Transmitter) ---
 // The serial port chip (a 16550-compatible UART). Its registers sit at
@@ -36,7 +36,7 @@ void serialInit() {
     outByte(UART::COM1 + UART::IER, 0x00);
     // set DLAB: offsets 0/1 are now the divisor
     outByte(UART::COM1 + UART::LCR, UART::LCR_DLAB);
-    // divisor low byte = 3: 115200
+    // divisor low byte = 1: 115200
     outByte(UART::COM1 + UART::DATA, 0x01);
     // divisor high byte = 0
     outByte(UART::COM1 + UART::IER, 0x00);

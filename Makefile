@@ -4,24 +4,35 @@ LD  := ld.lld
 CXXFLAGS := --target=x86_64-elf -std=c++23 -O2 -g -Wall -Wextra \
             -ffreestanding -fno-exceptions -fno-rtti -fno-stack-protector \
             -fno-threadsafe-statics -fno-pic -mno-red-zone \
-            -mgeneral-regs-only -mcmodel=kernel -Isrc
+            -mgeneral-regs-only -mcmodel=kernel -masm=intel -Isrc
+# .S files: preprocessed then assembled (start each with .intel_syntax noprefix)
+ASFLAGS  := --target=x86_64-elf -g -Isrc
 LDFLAGS  := -static -z max-page-size=0x1000 -T linker.ld
 
-SRCS   := $(wildcard src/*.cpp)
-OBJS   := $(SRCS:src/%.cpp=build/%.o)
+# Every .cpp and .S under src/, including subfolders; objects mirror the folder layout in build/
+# Objects keep the source extension (foo.cpp.o, foo.S.o) so foo.cpp and foo.S can coexist
+SRCS   := $(shell find src -name '*.cpp' -o -name '*.S')
+OBJS   := $(SRCS:src/%=build/%.o)
 KERNEL := build/kernel
 ISO    := build/punt.iso
 
-QEMU := qemu-system-x86_64 -M q35 -m 256M -cdrom $(ISO) -serial stdio -no-reboot
+# Fullscreen, with the framebuffer scaled to fill the screen (Ctrl+Alt+F toggles fullscreen)
+QEMU := qemu-system-x86_64 -M q35 -m 256M -cdrom $(ISO) -serial stdio -no-reboot \
+        -display gtk,zoom-to-fit=on,full-screen=on
 
 .PHONY: all run debug clean
 
 all: $(ISO)
 
 # Compile each .cpp to a .o (plus a .d file listing the headers it uses)
-build/%.o: src/%.cpp
-	@mkdir -p build
+build/%.cpp.o: src/%.cpp
+	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -c $< -o $@
+
+# Assemble each .S to a .o
+build/%.S.o: src/%.S
+	@mkdir -p $(dir $@)
+	$(CXX) $(ASFLAGS) -MMD -c $< -o $@
 
 # Link all objects into the kernel ELF
 $(KERNEL): $(OBJS) linker.ld

@@ -1,6 +1,6 @@
 #pragma once 
 
-#include "types.hpp"
+#include "lib/types.hpp"
 
 struct Glyph { byte rows[8]; };
 struct Font { Glyph glyphs[128]; };

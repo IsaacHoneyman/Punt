@@ -1,0 +1,15 @@
+--target=x86_64-elf
+-std=c++23
+-Wall
+-Wextra
+-ffreestanding
+-fno-exceptions
+-fno-rtti
+-fno-stack-protector
+-fno-threadsafe-statics
+-fno-pic
+-mno-red-zone
+-mgeneral-regs-only
+-mcmodel=kernel
+-masm=intel
+-Isrc
