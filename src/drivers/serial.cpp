@@ -63,3 +63,26 @@ void serialPanic(const char *s) {
     serialWrite(s);
     halt();
 }
+
+void serialWriteB(u64 n) {
+    serialWrite("0b");
+    for (size_t i = 0; i < 64; ++i) {
+        serialWrite('0' + ((n >> (63 - i)) & 1));
+    }
+}
+
+void serialWriteH(u64 n) {
+    static constexpr char hex[] = "0123456789ABCDEF";
+
+    serialWrite("0x");
+    for (size_t i = 0; i < 16; ++i) {
+        serialWrite(hex[(n >> (60 - (4 * i))) & 0xF]);
+    }
+}
+
+void serialWriteD(u64 n) {
+    char buf[21]; buf[20] = '\0';
+    int i{20};
+    do { buf[--i] = '0' + n % 10; n /= 10; } while (n);
+    serialWrite(&buf[i]);
+}

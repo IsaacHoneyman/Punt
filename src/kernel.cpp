@@ -1,3 +1,4 @@
+#include "cpu/idt.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "boot/limine.h"
 #include "drivers/serial.hpp"
@@ -27,6 +28,7 @@ extern "C" void kmain() {
 
     serialInit(); // init serial (debug connection)
     GlobalDescriptorTable::init(); // init gdt (kernel/userspace boundaries)
+    InterruptDescriptorTable::init(); // init idt (interrupt handling)
 
     if (!limineFbRequest.response ||
         limineFbRequest.response->framebuffer_count == 0)
@@ -52,6 +54,7 @@ extern "C" void kmain() {
     }
 
     serialWrite("Hello, World!\n");
+    asm volatile("int3");
     fb.drawString("Hello, World!", 10, 10, fb.makeColour(255, 0, 0), fb.makeColour(0, 255, 0));
     fb.drawString("Hello, World!", 10, 50, fb.makeColour(255, 0, 0), fb.makeColour(0, 255, 0), 5);
 

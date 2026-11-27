@@ -14,3 +14,6 @@ compile_commands.json
 # Claude
 docs/
 CLAUDE.md
+
+# editor
+.vscode
