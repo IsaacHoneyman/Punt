@@ -1,5 +1,6 @@
 #include "cpu/idt.hpp"
 #include "cpu/gdt.hpp"
+#include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
 #include "cpu/x86.hpp"
 
@@ -12,14 +13,15 @@ struct [[gnu::packed]] IDTEntry {
     u32 offsetHigh, reserved;
 
     IDTEntry() = default;
-    explicit IDTEntry(u64 handler) {
+    explicit IDTEntry(u64 handler, u8 ist = 0) {
         offsetLow = handler & 0xFFFF;
         offsetMid = (handler >> 16) & 0xFFFF;
         offsetHigh = handler >> 32;
         selector = Selector::KERNEL_CODE;
         typeAttr = 0x8E; // present, ring 0, 64 bit
-        ist = 0, reserved = 0; 
+        this->ist = ist, reserved = 0; 
     }
+
 };
 
 struct [[gnu::packed]] IDTRegister {
@@ -31,9 +33,17 @@ constinit IDTEntry IDTEntries[256] {};
 
 } // namespace
 
-extern "C" const u64 isrStubTable[32];
+extern "C" const u64 isrStubTable[48];
 
 extern "C" void interruptHandler(InterruptFrame* frame) {
+    if (frame->vector >= 32 && frame->vector < 48) { // hardware IRQ
+        u8 irq = frame->vector - 32;
+        if (irq == 0) PIntervalTimer::onTick();
+        PInterruptController::sendEOI(irq);
+        return;
+    }
+
+
     static constexpr const char* exceptionNames[32] = {
         "Divide Error", "Debug", "Non-Maskable Interrupt", "Breakpoint",                       
         "Overflow", "BOUND Range Exceeded", "Invalid Opcode", "Device Not Available",             
@@ -59,7 +69,7 @@ extern "C" void interruptHandler(InterruptFrame* frame) {
 }
 
 void InterruptDescriptorTable::init() {
-    for (size_t i = 0; i < 32; ++i) IDTEntries[i] = IDTEntry(isrStubTable[i]);
+    for (size_t i = 0; i < 48; ++i) IDTEntries[i] = IDTEntry(isrStubTable[i], i == 8 ? 1 : 0);
     IDTRegister idtr{sizeof(IDTEntries) - 1, reinterpret_cast<u64>(&IDTEntries)};
     asm volatile("lidt %0" : : "m"(idtr) : "memory"); // load the idtr
 }

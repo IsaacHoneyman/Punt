@@ -17,6 +17,7 @@ struct FrameBuffer {
     static FrameBuffer& get();
     
     colour makeColour(byte r, byte g, byte b) const;
+    colour makeColourH(u32 hex) const;
 
     bool drawPixel(u64 x, u64 y, colour c);
     // Inclusive mins, exclusive maxs

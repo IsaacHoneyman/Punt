@@ -37,6 +37,10 @@ colour FrameBuffer::makeColour(byte r, byte g, byte b) const {
         static_cast<colour>(b) >> ((8 - blueSize)) << blueShift;
 }
 
+colour FrameBuffer::makeColourH(u32 hex) const {
+    return makeColour((hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF);
+}
+
 bool FrameBuffer::drawPixel(u64 x, u64 y, colour c) {
     if (x >= width || y >= height) return false;
 
