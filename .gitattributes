@@ -1,0 +1,3 @@
+# GitHub language stats (Linguist)
+*.S linguist-language=Assembly
+src/boot/limine.h linguist-vendored
