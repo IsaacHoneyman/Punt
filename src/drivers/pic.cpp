@@ -1,6 +1,5 @@
 #include "drivers/pic.hpp"
 #include "cpu/x86.hpp"
-#include "drivers/serial.hpp"
 #include "lib/types.hpp"
 
 namespace {
@@ -27,7 +26,7 @@ void PInterruptController::init() {
     outBytePaused(MASTER_DATA, 0x01); // Normal x86 pc
     outBytePaused(SLAVE_DATA, 0x01);
 
-    outBytePaused(MASTER_DATA, 0xFE); // disable all but timer
+    outBytePaused(MASTER_DATA, 0xFC); // disable all but timer, keyboard
     outBytePaused(SLAVE_DATA, 0xFF);
 }
 

@@ -1,6 +1,7 @@
 #include "cpu/idt.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "boot/limine.h"
+#include "drivers/keyboard.hpp"
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
 #include "cpu/x86.hpp"
@@ -33,6 +34,12 @@ void kernelTest(FrameBuffer& fb) {
     for (;;) {
         asm volatile("hlt"); // sleep until next interrupt (usally a tick)
         u64 now = PIntervalTimer::getTick();
+
+        Keyboard::KeyEvent e;
+        while (Keyboard::poll(e)) {
+            serialWriteF("keypress: '", e.symbol, "', pressed: ", e.pressed, "\n");
+        }
+
         if (now - last < 16) continue; // 60fps
         last = now;
         fb.drawRect(x, 400, x + 50, 450, bg); // erase old

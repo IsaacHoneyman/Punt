@@ -1,5 +1,6 @@
 #include "cpu/idt.hpp"
 #include "cpu/gdt.hpp"
+#include "drivers/keyboard.hpp"
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
 #include "cpu/x86.hpp"
@@ -38,7 +39,11 @@ extern "C" const u64 isrStubTable[48];
 extern "C" void interruptHandler(InterruptFrame* frame) {
     if (frame->vector >= 32 && frame->vector < 48) { // hardware IRQ
         u8 irq = frame->vector - 32;
-        if (irq == 0) PIntervalTimer::onTick();
+        switch (irq) {
+            case 0: PIntervalTimer::onTick(); break;
+            case 1: Keyboard::onEvent(); break;
+        }
+        
         PInterruptController::sendEOI(irq);
         return;
     }
