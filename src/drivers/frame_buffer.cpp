@@ -2,6 +2,7 @@
 #include "drivers/font.hpp"
 #include "boot/limine.h"
 #include "drivers/serial.hpp"
+#include "kernel/panic.hpp"
 #include "lib/types.hpp"
 #include "lib/util.hpp"
 
@@ -19,7 +20,7 @@ void FrameBuffer::init(limine_framebuffer* lfb) {
     fb.bpp = lfb->bpp;
     
     if (lfb->memory_model != LIMINE_FRAMEBUFFER_RGB)
-        serialPanic("Framebuffer not RGB\n");
+        Panic::panic("Framebuffer not RGB");
     fb.memoryModel = lfb->memory_model;
 
     fb.redSize = lfb->red_mask_size;
@@ -53,9 +54,9 @@ void FrameBuffer::drawChar(char c, u64 x, u64 y, colour fg, colour bg, byte scal
     const Glyph& g = b >= 128 ? MISSING : font.glyphs[b];
     if (x >= width || y >= height) return;
 
-    for (int row = 0; row < 8; ++row) {
+    for (size_t row = 0; row < Glyph::HEIGHT; ++row) {
         byte bits = g.rows[row];
-        for (int col = 0; col < 8; ++col) {
+        for (size_t col = 0; col < Glyph::WIDTH; ++col) {
             const u64 px = x + col * scale, py = y + row * scale;
             drawRect(px, py, px + scale, py + scale, (bits >> (7 - col)) & 1 ? fg : bg);
         }
@@ -65,7 +66,7 @@ void FrameBuffer::drawChar(char c, u64 x, u64 y, colour fg, colour bg, byte scal
 void FrameBuffer::drawString(const char* s, u64 x, u64 y, colour fg, colour bg, byte scale) {
     u64 i{};
     for (; *s; ++s, ++i) {
-        drawChar(*s, x + i * 8 * scale, y, fg, bg, scale);
+        drawChar(*s, x + i * Glyph::WIDTH * scale, y, fg, bg, scale);
     }
 }
 

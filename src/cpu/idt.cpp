@@ -4,6 +4,7 @@
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
 #include "cpu/x86.hpp"
+#include "kernel/panic.hpp"
 
 namespace {
 
@@ -49,28 +50,12 @@ extern "C" void interruptHandler(InterruptFrame* frame) {
     }
 
 
-    static constexpr const char* exceptionNames[32] = {
-        "Divide Error", "Debug", "Non-Maskable Interrupt", "Breakpoint",                       
-        "Overflow", "BOUND Range Exceeded", "Invalid Opcode", "Device Not Available",             
-        "Double Fault", "Coprocessor Segment Overrun", "Invalid TSS", "Segment Not Present",             
-        "Stack-Segment Fault", "General Protection Fault", "Page Fault", "Reserved",                       
-        "x87 Floating-Point Error", "Alignment Check", "Machine Check", "SIMD Floating-Point Exception",   
-        "Virtualization Exception", "Control Protection Exception", "Reserved", "Reserved",                       
-        "Reserved", "Reserved", "Reserved", "Reserved",                       
-        "Hypervisor Injection Exception", "VMM Communication Exception", "Security Exception", "Reserved",                       
-    };
-    
-    serialWriteF("\n[Interrupt] ", frame->vector < 32 ? exceptionNames[frame->vector] : "Unknown", " (vector: ", frame->vector, ")\n");
-    serialWriteF("error:  ", Hex{frame->errorCode}, " rip: ", Hex{frame->rip}, " cs: ", Hex{frame->cs}, "\n");
-    serialWriteF("rflags: ", Hex{frame->rflags}, " rsp: ", Hex{frame->rsp}, " ss: ", Hex{frame->ss}, "\n");    
-
-    if (frame->vector == 14) { // page fault
-        u64 cr2; asm volatile("mov %0, cr2" : "=r"(cr2));
-        serialWriteF("cr2: ", Hex{cr2}, "\n");
+    if (frame->vector == 3) { // breakpoint: dump to serial and carry on
+        Panic::dump(*frame);
+        return;
     }
 
-    if (frame->vector == 3) return; // breakpoint
-    halt();
+    Panic::exception(*frame);
 }
 
 void InterruptDescriptorTable::init() {

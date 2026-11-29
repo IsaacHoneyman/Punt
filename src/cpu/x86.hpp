@@ -17,7 +17,6 @@ inline byte inByte(u16 port) {
     return ret;
 }
 
-[[noreturn]]
-inline void halt() {
+[[noreturn]] inline void halt() {
     for (;;) asm volatile("cli; hlt");
 }

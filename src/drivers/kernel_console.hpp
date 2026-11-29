@@ -1,0 +1,19 @@
+#pragma once 
+#include "lib/format.hpp"
+
+// Console in kernel space for debugging / error screens
+namespace KernelConsole {
+    void init(); 
+    bool ready();
+
+    void run();
+    void runPanic();
+
+    void clear();
+    void write(char c, bool accent=false);
+    void write(const char* c, bool accent=false);
+    void getInput(char (&out)[128]);
+    
+    template<Writeable... T>
+    void writeF(const T&... args) { ::writeF([](char c) { write(c); }, args...); }
+}

@@ -2,17 +2,20 @@
 
 #include "lib/types.hpp"
 
-struct Glyph { byte rows[8]; };
+struct Glyph {  
+    static constexpr u32 WIDTH{8}, HEIGHT{8};
+    byte rows[WIDTH];
+};
 struct Font { Glyph glyphs[128]; };
 
 template<size_t N>
 consteval Glyph glyph(const char (&art)[N]) {
-    static_assert(N == 8 * 8 + 1, "Glyph must be 8 rows of 8 charcters");
+    static_assert(N == Glyph::HEIGHT * Glyph::WIDTH + 1, "Glyph must be 8 rows of 8 charcters");
     
     Glyph g{};
-    for (size_t y = 0; y < 8; ++y) {
-        for (size_t x = 0; x < 8; ++x) {
-            char ch = art[y * 8 + x];
+    for (size_t y = 0; y < Glyph::HEIGHT; ++y) {
+        for (size_t x = 0; x < Glyph::WIDTH; ++x) {
+            char ch = art[y * Glyph::WIDTH + x];
             if (ch == '#') g.rows[y] |= 0x80 >> x;
         }
     }

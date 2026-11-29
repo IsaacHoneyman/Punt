@@ -13,7 +13,7 @@ LDFLAGS  := -static -z max-page-size=0x1000 -T linker.ld
 # Objects keep the source extension (foo.cpp.o, foo.S.o) so foo.cpp and foo.S can coexist
 SRCS   := $(shell find src -name '*.cpp' -o -name '*.S')
 OBJS   := $(SRCS:src/%=build/%.o)
-KERNEL := build/kernel
+KERNEL := build/punt.elf # not build/kernel: that is the object folder for src/kernel/
 ISO    := build/punt.iso
 
 # Fullscreen, with the framebuffer scaled to fill the screen (Ctrl+Alt+F toggles fullscreen)
