@@ -7,6 +7,8 @@
 #include "cpu/x86.hpp"
 #include "cpu/gdt.hpp"
 #include "kernel/panic.hpp"
+#include "memory/hhdm.hpp"
+#include "memory/physical.hpp"
 #include <stddef.h>
 
 // --- Limine requests ---
@@ -21,6 +23,14 @@ static volatile u64 limineBaseRevision[] = LIMINE_BASE_REVISION(4);
 [[gnu::used, gnu::section(".limine_requests")]]
 static volatile limine_framebuffer_request limineFbRequest = {
     .id = LIMINE_FRAMEBUFFER_REQUEST_ID, .revision = 0, .response = nullptr};
+
+[[gnu::used, gnu::section(".limine_requests")]]
+static volatile limine_memmap_request limineMemmapRequest = { 
+    .id = LIMINE_MEMMAP_REQUEST_ID, .revision = 0, .response = nullptr };
+
+[[gnu::used, gnu::section(".limine_requests")]]
+static volatile limine_hhdm_request limineHhdmRequest = { // higher half direct map: all physical RAM mapped at virt = phys + offset
+    .id = LIMINE_HHDM_REQUEST_ID, .revision = 0, .response = nullptr };
 
 [[gnu::used, gnu::section(".limine_requests_end")]]
 static volatile u64 limineRequestsEnd[] = LIMINE_REQUESTS_END_MARKER;
@@ -38,8 +48,14 @@ extern "C" void kmain() {
     if (!limineFbRequest.response || limineFbRequest.response->framebuffer_count == 0)
         Panic::panic("Framebuffer missing");
 
+    if (!limineMemmapRequest.response) Panic::panic("Memory map missing");
+    if (!limineHhdmRequest.response) Panic::panic("Higher half direct map missing");
+
     FrameBuffer::init(limineFbRequest.response->framebuffers[0]);
     KernelConsole::init(); // run debug console
+
+    Memory::hhdmOffset = limineHhdmRequest.response->offset;
+    PhysicalMemory::init(limineMemmapRequest.response);
 
     asm volatile("sti");
     

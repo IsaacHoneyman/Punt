@@ -8,6 +8,9 @@
 #include "lib/string.hpp"
 #include "lib/types.hpp"
 #include "lib/util.hpp"
+#include "kernel/panic.hpp"
+#include "memory/hhdm.hpp"
+#include "memory/physical.hpp"
 
 namespace KernelConsole {
 namespace {
@@ -50,12 +53,12 @@ void run() {
         char line[128];
         getInput(line);
 
-        char* cmd = skipSpaces(line);
-        char* args = skipSpaces(splitWord(cmd));
-        size_t argsLen = strLen(args);
+        char* cmd = String::skipChar(line);
+        char* args = String::skipChar(String::split(cmd));
+        size_t argsLen = String::len(args);
 
-        if (strEq(cmd, "help") && !argsLen) {
-            KernelConsole::write(
+        if (String::equals(cmd, "help") && !argsLen) {
+            write(
                 "help       display this command menu\n"
                 "echo <arg> print <arg> to the console\n"
                 "clear      clear the screen and reset the cursor\n"
@@ -64,25 +67,28 @@ void run() {
                 "pagefault  intentional pagefault\n"
                 "reboot     restart the CPU, (kills a VM)\n"
                 "sleep <ms> sleep for given milliseconds\n"
-                "keys       logs key presses until escape is pressed",
+                "keys       logs key presses until escape is pressed\n"
+                "mem        physical memory information\n"
+                "memtest    runs memory test\n"
+                "mempanic   performans a double free (should panic)\n",
                 true);
         }
-        else if (strEq(cmd, "echo")) KernelConsole::write(args, true);
-        else if (strEq(cmd, "clear") && !argsLen) KernelConsole::clear();
-        else if (strEq(cmd, "uptime")) {
+        else if (String::equals(cmd, "echo")) KernelConsole::write(args, true);
+        else if (String::equals(cmd, "clear") && !argsLen) KernelConsole::clear();
+        else if (String::equals(cmd, "uptime")) {
             u64 ms = PIntervalTimer::getTick();
             writeF(ms / 60'000, "m ", (ms / 1000) % 60, "s\n");
         }
-        else if (strEq(cmd, "int3") && !argsLen) asm volatile("int3");
-        else if (strEq(cmd, "pagefault") && !argsLen) (void)*reinterpret_cast<volatile u64*>(0xdead0000);
-        else if (strEq(cmd, "reboot")) {
+        else if (String::equals(cmd, "int3") && !argsLen) asm volatile("int3");
+        else if (String::equals(cmd, "pagefault") && !argsLen) (void)*reinterpret_cast<volatile u64*>(0xdead0000);
+        else if (String::equals(cmd, "reboot")) {
             while (inByte(0x64) & 0x02) {}   
             outByte(0x64, 0xFE);
             halt();
         }
-        else if (strEq(cmd, "sleep")) {
+        else if (String::equals(cmd, "sleep")) {
             u64 ms;
-            if (!parseU64(args, ms)) { write("Usage: sleep <ms>\n", true); }
+            if (!String::parse(args, ms)) { write("Usage: sleep <ms>\n", true); }
             else { 
                 u64 time = PIntervalTimer::getTick();
                 while (true) {
@@ -91,7 +97,7 @@ void run() {
                 }                
             }
         }
-        else if (strEq(cmd, "keys") && !argsLen) {
+        else if (String::equals(cmd, "keys") && !argsLen) {
             write("Logging keys, press Esc to stop\n", true);
             for (bool done = false; !done;) {
                 Keyboard::KeyEvent e;
@@ -103,6 +109,50 @@ void run() {
                 }
                 if (!done) asm volatile("hlt");
             }
+        }
+        else if (String::equals(cmd, "mem") && !argsLen) {
+            u64 used{PhysicalMemory::getUsedFrames()}, total{PhysicalMemory::getTotalFrames()};
+            KernelConsole::writeF("used ", used * 4, " KiB / ", total * 4, " KiB ", (used * 100) / total, "%\n");
+        }
+        else if (String::equals(cmd, "memtest") && !argsLen) {
+            auto report = [](const char* stage) {
+                u64 used{PhysicalMemory::getUsedFrames()}, total{PhysicalMemory::getTotalFrames()};
+                KernelConsole::writeF(stage, "used ", used * 4, " KiB / ", total * 4, " KiB ", used * 100 / total, "%\n");
+            };
+
+            u64 before{PhysicalMemory::getUsedFrames()};
+            u64 target{PhysicalMemory::getTotalFrames() - before}; // frames we expect to get
+            u64 prevFrame{0}, count{0};
+
+            report("start       ");
+            while (u64 frame = PhysicalMemory::allocFrame()) {
+                u64* p = Memory::toVirtual<u64>(frame);
+                p[0] = prevFrame;
+                p[1] = frame;
+                prevFrame = frame;
+                if (++count == target / 2) report("half full   ");
+            }
+            report("full        ");
+
+            u64 freed{0};
+            for (u64 frame = prevFrame; frame;) {
+                u64* p = Memory::toVirtual<u64>(frame);
+                if (p[1] != frame) // someone else wrote to this frame: handed out twice?
+                    Panic::panic("memtest: frame ", Hex{frame, 16}, " holds ", Hex{p[1], 16});
+                u64 next = p[0]; // read the link before freeing
+                PhysicalMemory::freeFrame(frame);
+                frame = next;
+                if (++freed == count / 2) report("half freed  ");
+            }
+            report("end         ");
+
+            bool pass = count == target && freed == count && PhysicalMemory::getUsedFrames() == before;
+            KernelConsole::writeF(count, " frames allocated, ", freed, " freed: ", pass ? "PASS" : "FAIL", "\n");
+        }
+        else if (String::equals(cmd, "mempanic") && !argsLen) {
+            u64 frame = PhysicalMemory::allocFrame();
+            PhysicalMemory::freeFrame(frame);
+            PhysicalMemory::freeFrame(frame);            
         }
         else {
             KernelConsole::write("Unknown command, type help for list", true);
