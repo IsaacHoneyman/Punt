@@ -10,6 +10,7 @@
 #include "lib/util.hpp"
 #include "kernel/panic.hpp"
 #include "memory/hhdm.hpp"
+#include "memory/paging.hpp"
 #include "memory/physical.hpp"
 
 namespace KernelConsole {
@@ -48,6 +49,9 @@ struct {
 
 } // namespace
 
+// Unused higher-half address for tests: not kernel image, not HHDM.
+constexpr u64 TEST_VIRT = 0xffffc00000000000;
+
 void run() {
     for (;;) { // for each command
         char line[128];
@@ -70,11 +74,15 @@ void run() {
                 "keys       logs key presses until escape is pressed\n"
                 "mem        physical memory information\n"
                 "memtest    runs memory test\n"
-                "mempanic   performans a double free (should panic)\n",
+                "mempanic   performs a double free (should panic)\n"
+                "maptest    page table mapping test, should read 0xC0FFE\n"
+                "unmaptest  check unmapping truly unmaps, should fault\n"
+                "rotest     test data is read only, should fault\n"
+                "nxtest     check non executable data can't be executed, should fault\n",
                 true);
         }
-        else if (String::equals(cmd, "echo")) KernelConsole::write(args, true);
-        else if (String::equals(cmd, "clear") && !argsLen) KernelConsole::clear();
+        else if (String::equals(cmd, "echo")) write(args, true);
+        else if (String::equals(cmd, "clear") && !argsLen) clear();
         else if (String::equals(cmd, "uptime")) {
             u64 ms = PIntervalTimer::getTick();
             writeF(ms / 60'000, "m ", (ms / 1000) % 60, "s\n");
@@ -103,7 +111,7 @@ void run() {
                 Keyboard::KeyEvent e;
                 while (Keyboard::poll(e)) {
                     if (e.key == Keyboard::Key::Escape && e.pressed) { done = true; break; }
-                    KernelConsole::writeF(Hex{static_cast<u8>(e.key), 2}, e.pressed ? " down " : " up   ",
+                    writeF(Hex{static_cast<u8>(e.key), 2}, e.pressed ? " down " : " up   ",
                            "'", e.symbol >= ' ' ? e.symbol : ' ', "'", // control chars (\n, \b, \t) shown as blank
                            e.shift ? " shift" : "", e.ctrl ? " ctrl" : "", e.alt ? " alt" : "", "\n");
                 }
@@ -112,12 +120,12 @@ void run() {
         }
         else if (String::equals(cmd, "mem") && !argsLen) {
             u64 used{PhysicalMemory::getUsedFrames()}, total{PhysicalMemory::getTotalFrames()};
-            KernelConsole::writeF("used ", used * 4, " KiB / ", total * 4, " KiB ", (used * 100) / total, "%\n");
+            writeF("used ", used * 4, " KiB / ", total * 4, " KiB ", (used * 100) / total, "%\n");
         }
         else if (String::equals(cmd, "memtest") && !argsLen) {
             auto report = [](const char* stage) {
                 u64 used{PhysicalMemory::getUsedFrames()}, total{PhysicalMemory::getTotalFrames()};
-                KernelConsole::writeF(stage, "used ", used * 4, " KiB / ", total * 4, " KiB ", used * 100 / total, "%\n");
+                writeF(stage, "used ", used * 4, " KiB / ", total * 4, " KiB ", used * 100 / total, "%\n");
             };
 
             u64 before{PhysicalMemory::getUsedFrames()};
@@ -147,15 +155,45 @@ void run() {
             report("end         ");
 
             bool pass = count == target && freed == count && PhysicalMemory::getUsedFrames() == before;
-            KernelConsole::writeF(count, " frames allocated, ", freed, " freed: ", pass ? "PASS" : "FAIL", "\n");
+            writeF(count, " frames allocated, ", freed, " freed: ", pass ? "PASS" : "FAIL", "\n");
         }
         else if (String::equals(cmd, "mempanic") && !argsLen) {
             u64 frame = PhysicalMemory::allocFrame();
             PhysicalMemory::freeFrame(frame);
             PhysicalMemory::freeFrame(frame);            
         }
+        else if (String::equals(cmd, "maptest") && !argsLen) {
+            u64 frame = PhysicalMemory::allocFrame();
+            if (!Paging::map(Paging::getKernelPt4(), TEST_VIRT, frame, Paging::READ_WRITE | Paging::NO_EXECUTE))
+                write("map failed\n", true);
+            else {
+                *reinterpret_cast<volatile u64*>(TEST_VIRT) = 0xC0FFEE;        
+                u64 back = *Memory::toVirtual<volatile u64>(frame);             
+                writeF("frame ", Hex{frame, 16}, " translate ",
+                Hex{Paging::translate(Paging::getKernelPt4(), TEST_VIRT), 16}, " read back ", Hex{back}, "\n");
+                PhysicalMemory::freeFrame(Paging::unmap(Paging::getKernelPt4(), TEST_VIRT));   
+            }
+        }
+        else if (String::equals(cmd, "unmaptest") && !argsLen) {
+            u64 frame = PhysicalMemory::allocFrame();
+            (void)Paging::map(Paging::getKernelPt4(), TEST_VIRT, frame, Paging::READ_WRITE | Paging::NO_EXECUTE);
+            *reinterpret_cast<volatile u64*>(TEST_VIRT) = 1; // tlb caches
+            PhysicalMemory::freeFrame(Paging::unmap(Paging::getKernelPt4(), TEST_VIRT));
+            (void)*reinterpret_cast<volatile u64*>(TEST_VIRT);          
+            write("no fault: unmap/invlpg broken\n", true);
+        }
+        else if (String::equals(cmd, "rotest") && !argsLen) {
+            static const u64 ro = 1;
+            *const_cast<volatile u64*>(&ro) = 2;
+            write("no fault: WP or .rodata flags broken\n", true);
+        }
+        else if (String::equals(cmd, "nxtest") && !argsLen) {
+            static u8 code[] = {0xC3};                        // ret, in .data (NX)
+            reinterpret_cast<void (*)()>(code)();
+            write("no fault: NX broken (ret ran)\n", true);
+        }
         else {
-            KernelConsole::write("Unknown command, type help for list", true);
+            write("Unknown command, type help for list", true);
         }
     }
 }
@@ -206,7 +244,7 @@ void write(const char* s, bool accent) {
 
 void getInput(char (&out)[128]) {
     if (c.x != 0) c.newLine();
-    KernelConsole::write("> ");
+    write("> ");
     u64 len{0}, maxLen{min(127ul, c.width - 2)};
     for (;;) {
         Keyboard::KeyEvent e;
@@ -219,13 +257,13 @@ void getInput(char (&out)[128]) {
                     continue;
                 }
                 if (e.key == Keyboard::Key::Enter) {
-                    KernelConsole::write(e.symbol);
+                    write(e.symbol);
                     out[len] = '\0';
                     return;
                 }
 
                 if (len >= maxLen) continue;
-                KernelConsole::write(e.symbol);
+                write(e.symbol);
                 out[len++] = e.symbol;
             }
         }

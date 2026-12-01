@@ -15,5 +15,5 @@ namespace KernelConsole {
     void getInput(char (&out)[128]);
     
     template<Writeable... T>
-    void writeF(const T&... args) { ::writeF([](char c) { write(c); }, args...); }
+    void writeF(const T&... args) { Format::to([](char c) { write(c); }, args...); }
 }

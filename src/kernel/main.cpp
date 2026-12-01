@@ -8,6 +8,7 @@
 #include "cpu/gdt.hpp"
 #include "kernel/panic.hpp"
 #include "memory/hhdm.hpp"
+#include "memory/paging.hpp"
 #include "memory/physical.hpp"
 #include <stddef.h>
 
@@ -32,6 +33,11 @@ static volatile limine_memmap_request limineMemmapRequest = {
 static volatile limine_hhdm_request limineHhdmRequest = { // higher half direct map: all physical RAM mapped at virt = phys + offset
     .id = LIMINE_HHDM_REQUEST_ID, .revision = 0, .response = nullptr };
 
+[[gnu::used, gnu::section(".limine_requests")]]
+static volatile limine_executable_address_request limineEaRequest = {
+    .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID, .revision = 0, .response = nullptr };
+
+
 [[gnu::used, gnu::section(".limine_requests_end")]]
 static volatile u64 limineRequestsEnd[] = LIMINE_REQUESTS_END_MARKER;
 
@@ -39,7 +45,7 @@ extern "C" void kmain() {
     if (!LIMINE_BASE_REVISION_SUPPORTED(limineBaseRevision))
         halt();
 
-    serialInit(); // init serial (debug connection)
+    Serial::init(); // init serial (debug connection)
     GlobalDescriptorTable::init(); // init gdt (kernel/userspace boundaries)
     InterruptDescriptorTable::init(); // init idt (interrupt handling)
     PInterruptController::init(); // init hardware interrupts
@@ -50,12 +56,14 @@ extern "C" void kmain() {
 
     if (!limineMemmapRequest.response) Panic::panic("Memory map missing");
     if (!limineHhdmRequest.response) Panic::panic("Higher half direct map missing");
+    if (!limineEaRequest.response) Panic::panic("Executable address missing");
 
     FrameBuffer::init(limineFbRequest.response->framebuffers[0]);
     KernelConsole::init(); // run debug console
 
     Memory::hhdmOffset = limineHhdmRequest.response->offset;
     PhysicalMemory::init(limineMemmapRequest.response);
+    Paging::init(limineEaRequest.response, limineMemmapRequest.response);
 
     asm volatile("sti");
     

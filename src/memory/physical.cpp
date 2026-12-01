@@ -5,6 +5,7 @@
 #include "lib/format.hpp"
 #include "lib/util.hpp"
 #include "memory/hhdm.hpp"
+#include "memory/memory_layout.hpp"
 #include "lib/mem.hpp"
 
 namespace {
@@ -12,14 +13,13 @@ namespace {
 u64 *bitmap, bitmapPhys;
 u64 frameCount, wordCount, totalFrames, usedFrames, hint;
 
-constexpr u64 FRAME_SIZE = 4096, WORD_SIZE = 64;
 
 void setUsed(u64 frame) {
-    bitmap[frame / WORD_SIZE] |= 1ull << (frame % WORD_SIZE); 
+    bitmap[frame / WORD_BITS] |= u64{1} << (frame % WORD_BITS); 
 }
 
 void setFree(u64 frame) {
-    bitmap[frame / WORD_SIZE] &= ~(1ull << (frame % WORD_SIZE));   
+    bitmap[frame / WORD_BITS] &= ~(u64{1} << (frame % WORD_BITS));   
 }
 
 } // namespace
@@ -33,14 +33,14 @@ void PhysicalMemory::init(limine_memmap_response *map) {
     u64 highest{0}, bitmapPages{0};
     for (size_t i{0}; i < map->entry_count; ++i) { // debug inital physical memory layout
         limine_memmap_entry* e = map->entries[i];
-        serialWriteF(Hex{e->base, 16}, " - ", Hex{e->base + e->length, 16}, " ", e->type < 9 ? typeNames[e->type] : "Unknown", "\n");
+        Serial::writeF(Hex{e->base, 16}, " - ", Hex{e->base + e->length, 16}, " ", e->type < 9 ? typeNames[e->type] : "Unknown", "\n");
         if (e->type == LIMINE_MEMMAP_USABLE) highest = max(highest, e->base + e->length);
     }
 
     frameCount = highest / FRAME_SIZE;
-    wordCount = (frameCount + WORD_SIZE - 1) / WORD_SIZE; // round up
-    bitmapPages = (wordCount * 8 + FRAME_SIZE - 1) / FRAME_SIZE; // round up
-    serialWriteF("\nFrame Count: ", frameCount, " Word Count: ", wordCount, " Bitmap Pages: ", bitmapPages, "\n");
+    wordCount = (frameCount + WORD_BITS - 1) / WORD_BITS; // round up
+    bitmapPages = (wordCount * BYTE_BITS + FRAME_SIZE - 1) / FRAME_SIZE; // round up
+    Serial::writeF("\nFrame Count: ", frameCount, " Word Count: ", wordCount, " Bitmap Pages: ", bitmapPages, "\n");
 
     for (size_t i{0}; i < map->entry_count; ++i) {
         limine_memmap_entry* e = map->entries[i];
@@ -54,7 +54,7 @@ void PhysicalMemory::init(limine_memmap_response *map) {
 
     if (bitmapPhys == 0) Panic::panic("No room for frame bitmap");
 
-    memset(bitmap, 0xFF, wordCount * 8); // mark all used
+    memset(bitmap, 0xFF, wordCount * BYTE_BITS); // mark all used
     for (size_t i{0}; i < map->entry_count; ++i) {
         limine_memmap_entry* e = map->entries[i];
         if (e->type == LIMINE_MEMMAP_USABLE) {
@@ -74,12 +74,12 @@ void PhysicalMemory::init(limine_memmap_response *map) {
 
 u64 PhysicalMemory::allocFrame() {
     for (size_t w{hint}; w < wordCount; ++w) {
-        if (bitmap[w] == ~0ull) continue; // no free frame
+        if (bitmap[w] == ~u64{0}) continue; // no free frame
         u64 bit = __builtin_ctzll(~bitmap[w]); // lowest 1 position
-        setUsed(w * WORD_SIZE + bit);
+        setUsed(w * WORD_BITS + bit);
         ++usedFrames;
         hint = w; // every word below hint is full
-        return (w * WORD_SIZE + bit) * FRAME_SIZE;
+        return (w * WORD_BITS + bit) * FRAME_SIZE;
     }
 
     return 0; // out of mem
@@ -92,12 +92,12 @@ void PhysicalMemory::freeFrame(u64 physical) {
         Panic::panic("Free frame: unaligned ", Hex{physical, 16});
     if (frame >= frameCount) 
         Panic::panic("Free frame: invalid frame ", Hex{physical, 16});
-    if (!((bitmap[frame / WORD_SIZE] >> (frame % WORD_SIZE)) & 1)) 
+    if (!((bitmap[frame / WORD_BITS] >> (frame % WORD_BITS)) & 1)) 
         Panic::panic("Free frame: double free ", Hex{physical, 16});
     
     setFree(frame);
     --usedFrames;
-    if (frame / WORD_SIZE < hint) hint = frame / WORD_SIZE;
+    if (frame / WORD_BITS < hint) hint = frame / WORD_BITS;
 }
 
 u64 PhysicalMemory::getTotalFrames() { return totalFrames; }

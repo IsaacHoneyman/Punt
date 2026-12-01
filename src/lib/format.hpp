@@ -26,10 +26,8 @@ template<typename Put> void digit(Put& put, u64 n, u8 base, u8 width) {
     for (; i < 64; ++i) put(buf[i]);
 }
 
-} // Format
-
 template<typename Put, Writeable... T>
-void writeF(Put put, const T&... args) {
+void to(Put put, const T&... args) {
     auto one = [&]<typename U>(const U& v) {
         if constexpr (__is_same(U, Hex)) { Format::str(put, "0x"); Format::digit(put, v.v, 16, v.width); }
         else if constexpr (__is_same(U, Bin)) { Format::str(put, "0b"); Format::digit(put, v.v, 2, v.width); }
@@ -42,3 +40,5 @@ void writeF(Put put, const T&... args) {
 
     (one(args), ...);
 }
+
+} // Format

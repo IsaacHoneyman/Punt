@@ -1,0 +1,24 @@
+#pragma once
+#include "lib/types.hpp"
+
+inline constexpr u64 FRAME_SIZE = 4096;
+inline constexpr u64 PAGE_SIZE  = 4096;
+inline constexpr u64 PT_ENTRIES = 512;
+inline constexpr u64 WORD_BITS  = 64;
+inline constexpr u64 BYTE_BITS  = 8;
+
+inline constexpr u64 HEAT_START = 0xFFFFEE0000000000; 
+
+/* 
+0-11 page offset
+12-20 pt index
+21-29 pt2 indexno
+30-38 pt3 index
+39-47 pt4 index
+63-48 sign extension 
+*/ 
+
+// pt4 = PML4  (bits 47–39, 512 GiB per entry)
+// pt3 = PDPT  (bits 38–30,   1 GiB per entry; PAGE_SIZE allowed)
+// pt2 = PD    (bits 29–21,   2 MiB per entry; PAGE_SIZE allowed)
+// pt1 = PT    (bits 20–12,   4 KiB per entry)

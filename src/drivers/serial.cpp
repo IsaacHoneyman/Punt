@@ -31,7 +31,7 @@ constexpr byte LCR_DLAB = 1 << 7;
 } // namespace UART
 
 // Set up COM1 at 115200 baud (bits per second), 8N1 format
-void serialInit() {
+void Serial::init() {
     // disable all UART interrupts
     outByte(UART::COM1 + UART::IER, 0x00);
     // set DLAB: offsets 0/1 are now the divisor
@@ -48,13 +48,13 @@ void serialInit() {
     outByte(UART::COM1 + UART::MCR, 0x0B);
 }
 
-void serialWrite(const char c) {
+void Serial::write(const char c) {
     while ((inByte(UART::COM1 + UART::LSR) & UART::LSR_THR_EMPTY) == 0) {
     }
     outByte(UART::COM1 + UART::DATA, c);
 }
 
-void serialWrite(const char* s) {
+void Serial::write(const char* s) {
     for (; *s; ++s)
-        serialWrite(*s);
+        write(*s);
 }

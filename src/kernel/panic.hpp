@@ -10,7 +10,7 @@ namespace Panic {
 template <Writeable... T>
 [[noreturn]] void panic(const T&... args) {
     char buf[256]; u64 len = 0;
-    writeF([&](char c) { if (len < sizeof(buf) - 1) buf[len++] = c; }, args...);
+    Format::to([&](char c) { if (len < sizeof(buf) - 1) buf[len++] = c; }, args...);
     buf[len] = '\0';
     write(buf);
 }

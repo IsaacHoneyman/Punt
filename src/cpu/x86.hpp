@@ -20,3 +20,13 @@ inline byte inByte(u16 port) {
 [[noreturn]] inline void halt() {
     for (;;) asm volatile("cli; hlt");
 }
+
+inline u64 readMsr(u32 msr) {
+    u32 lo, hi;
+    asm volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(msr));
+    return (u64(hi) << 32) | lo;
+}
+
+inline void writeMsr(u32 msr, u64 value) {
+    asm volatile("wrmsr" :: "c"(msr), "a"(u32(value)), "d"(u32(value >> 32)));
+}

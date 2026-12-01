@@ -47,7 +47,7 @@ constexpr bool parse(const char* s, u64& out) {
     for (; *s; ++s) {
         if (*s < '0' || *s > '9') return false;
         u64 digit = *s - '0';
-        if (n > (~0ull - digit) / 10) return false; 
+        if (n > (~u64{0} - digit) / 10) return false; 
         n = n * 10 + digit;
     }
 
