@@ -7,6 +7,7 @@
 #include "cpu/x86.hpp"
 #include "cpu/gdt.hpp"
 #include "kernel/panic.hpp"
+#include "memory/heap.hpp"
 #include "memory/hhdm.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
@@ -64,6 +65,7 @@ extern "C" void kmain() {
     Memory::hhdmOffset = limineHhdmRequest.response->offset;
     PhysicalMemory::init(limineMemmapRequest.response);
     Paging::init(limineEaRequest.response, limineMemmapRequest.response);
+    Heap::init();
 
     asm volatile("sti");
     

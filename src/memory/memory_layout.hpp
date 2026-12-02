@@ -7,7 +7,10 @@ inline constexpr u64 PT_ENTRIES = 512;
 inline constexpr u64 WORD_BITS  = 64;
 inline constexpr u64 BYTE_BITS  = 8;
 
-inline constexpr u64 HEAT_START = 0xFFFFEE0000000000; 
+inline constexpr u64 HEAP_START = 0xFFFFE98000000000; // pt4 index 467
+
+constexpr u64 alignDown(u64 x) { return x & ~u64{0xFFF}; }
+constexpr u64 alignUp(u64 x) { return (x + 0xFFF) & ~u64{0xFFF}; }
 
 /* 
 0-11 page offset

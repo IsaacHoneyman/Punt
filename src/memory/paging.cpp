@@ -13,9 +13,6 @@ namespace {
 constexpr u64 ADDRESS_MASK = ((u64{1} << 40) - 1) << 12;
 constexpr u64 PT_SHIFTS[3] = {39, 30, 21};
 
-constexpr u64 alignDown(u64 x) { return x & ~u64{0xFFF}; }
-constexpr u64 alignUp(u64 x) { return (x + 0xFFF) & ~u64{0xFFF}; }
-
 u64* traverseTable(u64* table, u16 index, bool create) {
     if (!(table[index] & Paging::Flag::PRESENT)) { // table or address not present
         if (!create) return nullptr;
