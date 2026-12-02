@@ -1,4 +1,4 @@
-#include "drivers/console/kernel_console.hpp"
+#include "kernel/console/kernel_console.hpp"
 #include "drivers/font.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"

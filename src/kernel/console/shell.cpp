@@ -1,6 +1,6 @@
-#include "kernel_command.hpp"
+#include "kernel/console/shell.hpp"
 #include "cpu/x86.hpp"
-#include "drivers/console/kernel_console.hpp"
+#include "kernel/console/kernel_console.hpp"
 #include "drivers/keyboard.hpp"
 #include "drivers/pic.hpp"
 #include "kernel/panic.hpp"
