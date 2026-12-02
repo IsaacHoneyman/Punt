@@ -6,7 +6,6 @@ namespace KernelConsole {
     void init(); 
     bool ready();
 
-    void run();
     void runPanic();
 
     void clear();
@@ -16,4 +15,7 @@ namespace KernelConsole {
     
     template<Writeable... T>
     void writeF(const T&... args) { Format::to([](char c) { write(c); }, args...); }
+
+    template<Writeable... T>
+    void writeFAccent(const T&... args) { Format::to([](char c) { write(c, true); }, args...); }
 }

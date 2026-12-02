@@ -1,7 +1,8 @@
 #include "cpu/idt.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "boot/limine.h"
-#include "drivers/kernel_console.hpp"
+#include "drivers/console/kernel_console.hpp"
+#include "drivers/console/kernel_command.hpp"
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
 #include "cpu/x86.hpp"
@@ -69,7 +70,7 @@ extern "C" void kmain() {
 
     asm volatile("sti");
     
-    KernelConsole::run();
+    KernelCommand::run();
 
     halt();
 }

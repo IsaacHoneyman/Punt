@@ -1,7 +1,7 @@
 #include "kernel/panic.hpp"
 #include "cpu/idt.hpp"
 #include "cpu/x86.hpp"
-#include "drivers/kernel_console.hpp"
+#include "drivers/console/kernel_console.hpp"
 #include "drivers/serial.hpp"
 
 namespace {
