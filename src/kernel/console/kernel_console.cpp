@@ -1,10 +1,12 @@
 #include "kernel/console/kernel_console.hpp"
+#include "cpu/x86.hpp"
 #include "drivers/font.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"
 #include "lib/mem.hpp"
 #include "lib/types.hpp"
 #include "lib/util.hpp"
+#include "scheduler/scheduler.hpp"
 
 namespace KernelConsole {
 namespace {
@@ -64,12 +66,14 @@ void init() {
 }
 
 void clear() {
+    InterruptGuard g; // stops interrupts for the duration of the function
     fb->clearScreen(c.background);
     c.x = 0;
     c.y = 0;
 }
 
 void write(char ch, bool accent) {
+    InterruptGuard g; // stops interrupts for the duration of the function
     if (c.x >= c.width || ch == '\n') {
         c.newLine();
         if (ch == '\n')
@@ -111,6 +115,7 @@ void getInput(char (&out)[128]) {
                 out[len++] = e.symbol;
             }
         }
+        Scheduler::yield();
         asm volatile("hlt");
     }
 }

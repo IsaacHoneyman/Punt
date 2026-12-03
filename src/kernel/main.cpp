@@ -12,6 +12,7 @@
 #include "memory/hhdm.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
+#include "scheduler/scheduler.hpp"
 #include <stddef.h>
 
 // --- Limine requests ---
@@ -67,6 +68,7 @@ extern "C" void kmain() {
     PhysicalMemory::init(limineMemmapRequest.response);
     Paging::init(limineEaRequest.response, limineMemmapRequest.response);
     Heap::init();
+    Scheduler::init();
 
     asm volatile("sti");
     

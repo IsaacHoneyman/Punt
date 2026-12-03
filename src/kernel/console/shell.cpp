@@ -1,5 +1,6 @@
 #include "kernel/console/shell.hpp"
 #include "cpu/x86.hpp"
+#include "drivers/frame_buffer.hpp"
 #include "kernel/console/kernel_console.hpp"
 #include "drivers/keyboard.hpp"
 #include "drivers/pic.hpp"
@@ -11,6 +12,9 @@
 #include "memory/hhdm.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
+#include "memory/stack.hpp"
+#include "scheduler/scheduler.hpp"
+#include "scheduler/task.hpp"
 
 namespace {
 
@@ -29,8 +33,13 @@ constexpr char TEST_HELP_MESSAGE[] =
     "int3       run a breakpoint\n"
     "keys       logs key presses until escape is pressed\n"
     "memtest    runs memory test\n"
-    "maptest    page table mapping test, should read 0xC0FFE\n"
-    "heaptest   run heap test\n\n"
+    "maptest    page table mapping test, should read 0xC0FFEE\n"
+    "heaptest   run heap test\n"
+    "stacktest  run stack test\n"
+    "switchtest run switch test\n"
+    "spawntest  run spawn test\n"
+    "tasktest   two tasks animate while the shell runs\n"
+    "test       run all tests\n\n"
     
     "pagefault  intentional pagefault\n"
     "mempanic   performs a double free (should panic)\n"
@@ -69,6 +78,7 @@ void sleep(const char *args) {
         u64 time = PIntervalTimer::getTick();
         KernelConsole::writeFAccent("Sleeping for ", ms, "ms\n");
         while (true) {
+            Scheduler::yield();
             asm volatile("hlt");
             if (PIntervalTimer::getTick() - time > ms) break;
         }                
@@ -93,7 +103,10 @@ void logKeys() {
                 "'", e.symbol >= ' ' ? e.symbol : ' ', "'", // control chars (\n, \b, \t) shown as blank
                 e.shift ? " shift" : "", e.ctrl ? " ctrl" : "", e.alt ? " alt" : "", "\n");
         }
-        if (!done) asm volatile("hlt");
+        if (!done) {
+            Scheduler::yield();
+            asm volatile("hlt");
+        }
     }
 }
 
@@ -159,6 +172,7 @@ void heapTest() {
     constexpr u64 order[N] = {3, 0, 6, 1, 7, 4, 2, 5};
     u8* p[N];
 
+    Heap::Stats start = Heap::getHeapInfo();
     report("start    ");
     for (u64 i = 0; i < N; ++i) {
         p[i] = static_cast<u8*>(Heap::alloc(sizes[i]));
@@ -176,14 +190,23 @@ void heapTest() {
     }
     report("freed    ");
 
-    Heap::Stats before = Heap::getHeapInfo();
-    void* big = Heap::alloc(before.heapSize - 16);
-    if (!big) fail("whole-heap alloc returned null", 0);
-    Heap::Stats merged = Heap::getHeapInfo();
-    if (merged.heapSize != before.heapSize) fail("heap grew: merging broken", merged.heapSize);
-    if (merged.blockCount != 1) fail("not merged into one block", merged.blockCount);
+    constexpr u64 M = 4096;
+    constexpr u64 HEADER = 16; // sizeof(Block) in heap.cpp
+    u8* a = static_cast<u8*>(Heap::alloc(M));
+    u8* b = static_cast<u8*>(Heap::alloc(M));
+    void* c = Heap::alloc(16);
+    if (!a || !b || !c) fail("merge setup alloc returned null", 0);
+    if (b != a + M + HEADER) fail("merge setup: A and B not adjacent", reinterpret_cast<u64>(b));
+    Heap::free(a);
+    Heap::free(b);
+
+    u64 sizeBefore = Heap::getHeapInfo().heapSize;
+    void* merged = Heap::alloc(M + HEADER + M);
+    if (merged != a) fail("A and B not merged in place", reinterpret_cast<u64>(merged));
+    if (Heap::getHeapInfo().heapSize != sizeBefore) fail("heap grew: merging broken", Heap::getHeapInfo().heapSize);
     report("merged   ");
-    Heap::free(big);
+    Heap::free(merged);
+    Heap::free(c);
 
     u64* arr = new u64[512];
     for (u64 i = 0; i < 512; ++i) arr[i] = i * 3;
@@ -196,7 +219,130 @@ void heapTest() {
     delete pair;
     report("new/del  ");
 
+    u64 usedNow = Heap::getHeapInfo().usedBytes;
+    if (usedNow != start.usedBytes) fail("leak: used bytes not back to start", usedNow);
+
     respond("heaptest: PASS\n");
+}
+
+void stackTest() {
+    u64 base = TEST_VIRT + STACK_SLOT - STACK_SIZE;
+    u64* pt4 = Paging::getKernelPt4();
+    auto fail = [](const char* what) { Panic::panic("stacktest: ", what); };
+    constexpr u64 STACK_FRAMES = STACK_SIZE / PAGE_SIZE;
+    u64 before = PhysicalMemory::getUsedFrames();
+    u64 during;
+    {
+        Stack s{pt4, base, STACK_SIZE, Paging::READ_WRITE | Paging::NO_EXECUTE};
+        if (!s.valid()) fail("construction failed");
+        if (!Paging::translate(pt4, base)) fail("base not mapped");
+        if (!Paging::translate(pt4, s.top() - 8)) fail("top not mapped");
+        if (Paging::translate(pt4, base - 8)) fail("mapping incorrect (guard area mapped)");
+        *reinterpret_cast<volatile u64*>(s.top() - 8) = 0xC0FFEE;
+        u64 phys = Paging::translate(pt4, s.top() - 8);
+        if (*Memory::toVirtual<volatile u64>(phys) != 0xC0FFEE) fail("mapping incorrect (C0FFEE not found)");
+
+        during = PhysicalMemory::getUsedFrames();
+        if (during - before < STACK_FRAMES) fail("Incorrect frame allocation");
+    }
+
+    u64 after = PhysicalMemory::getUsedFrames();
+    if (Paging::translate(pt4, base)) fail("unmapping fail");
+    if (during - after != STACK_FRAMES) fail("freeing frames fail");
+    if (after - before > 3) fail("frames leaked beyond page tables");
+
+    respond("stacktest: PASS\n");
+}
+
+u64 shellRsp;         
+u64 switchCounter;    
+Task* switchTask;     
+
+void switchTestFn() {
+    for (;;) {
+        ++switchCounter;
+        switchTo(&switchTask->rsp, shellRsp);
+    }
+}
+
+void switchTest() {
+    constexpr u64 SWITCHES = 5;
+    constexpr u64 STACK_FRAMES = STACK_SIZE / PAGE_SIZE;
+    auto fail = [](const char* what) { Panic::panic("switchtest: ", what); };
+
+    u64 before = PhysicalMemory::getUsedFrames();
+    u64 during;
+    switchCounter = 0;
+    {
+        Task t{0, switchTestFn, TEST_VIRT + STACK_SLOT - STACK_SIZE};
+        if (!t.stack.valid()) fail("stack construction failed");
+        switchTask = &t;
+        during = PhysicalMemory::getUsedFrames();
+
+        // First switch enters via the fake frame -> taskTrampoline -> switchTaskFn.
+        // Later switches resume it where it called switchTo. Each one returns here.
+        for (u64 i = 0; i < SWITCHES; ++i) {
+            switchTo(&shellRsp, t.rsp);
+            if (switchCounter != i + 1) fail("counter wrong after a switch");
+        }
+    } // t is never resumed again, so its stack is freed here
+
+    u64 after = PhysicalMemory::getUsedFrames();
+    if (during - after != STACK_FRAMES) fail("stack frames not freed");
+    if (after - before > 3) fail("frames leaked beyond page tables");
+
+    KernelConsole::writeFAccent("switchtest: ", switchCounter, " round trips, PASS\n");
+}
+
+void spawnTestFn() {
+    respond("Hello from task\n");
+}
+
+void spawnTest() {
+    Scheduler::spawn(spawnTestFn);
+    Scheduler::yield();
+    respond("Back in shell\n");
+    respond("spawntest: PASS\n");
+}
+
+void animate(u64 y, u32 hex) {
+    constexpr u64 FRAMES = 400, SIZE = 16, STEP = 6, TICKS_PER_FRAME = 10; // ~4 s at 1000 Hz
+    FrameBuffer& fb = FrameBuffer::get();
+    colour bg = fb.makeColourH(0x121824); // console background
+    colour fg = fb.makeColourH(hex);
+
+    u64 oldX = 0;
+    for (u64 f = 0; f < FRAMES; ++f) {
+        u64 x = (f * STEP) % (fb.width - SIZE);
+        fb.drawRect(oldX, y, oldX + SIZE, y + SIZE, bg); // erase last frame's square
+        fb.drawRect(x, y, x + SIZE, y + SIZE, fg);
+        oldX = x;
+
+        u64 until = PIntervalTimer::getTick() + TICKS_PER_FRAME;
+        while (PIntervalTimer::getTick() < until) Scheduler::yield();
+    }
+    fb.drawRect(oldX, y, oldX + SIZE, y + SIZE, bg);
+}
+
+void taskTestA() { animate(FrameBuffer::get().height - 60, 0xEF4444); } // red
+void taskTestB() { animate(FrameBuffer::get().height - 30, 0x3B82F6); } // blue
+
+void taskTest() {
+    if (!Scheduler::spawn(taskTestA) || !Scheduler::spawn(taskTestB)) {
+        respond("tasktest: spawn failed\n");
+        return;
+    }
+    respond("tasktest: two tasks animating at the bottom; shell should stay usable\n");
+}
+
+void test() {
+    memTest();
+    mapTest();
+    heapTest();
+    stackTest();
+    switchTest();
+    spawnTest();
+    taskTest();
 }
 
 // --- Fault Tests (should panic / fault) ---
@@ -248,6 +394,11 @@ void runCommand(const char *cmd, const char *args, size_t argsLen) {
     else if (match("memtest")) memTest();
     else if (match("maptest")) mapTest();
     else if (match("heaptest")) heapTest();
+    else if (match("stacktest")) stackTest();
+    else if (match("switchtest")) switchTest();
+    else if (match("spawntest")) spawnTest();
+    else if (match("tasktest")) taskTest();
+    else if (match("test")) test();
 
     else if (match("pagefault")) pageFault();
     else if (match("mempanic")) memPanic();

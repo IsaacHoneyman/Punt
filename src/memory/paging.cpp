@@ -112,6 +112,7 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
 }
 
 [[nodiscard]] bool Paging::map(u64* pt4, u64 virt, u64 phys, u64 flags) {
+    InterruptGuard g; // stops interrupts for the duration of the function
     if ((virt | phys) & 0xFFF) Panic::panic("Page map: unaligned ", Hex{virt, 16}, " - ", Hex{phys, 16});
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
@@ -124,12 +125,14 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
     return true;
 }
 
+// Returns frame on success, 0 on failure
 u64 Paging::unmap(u64 *pt4, u64 virt) {
+    InterruptGuard g; // stops interrupts for the duration of the function
     if (virt & 0xFFF) Panic::panic("Page unmap: unaligned ", Hex{virt, 16});
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
         table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false);
-        if (table == nullptr) return false;
+        if (table == nullptr) return 0;
     }
     u64& e = table[(virt >> 12) & 511];
     if (!(e & Flag::PRESENT)) return 0;
@@ -139,6 +142,7 @@ u64 Paging::unmap(u64 *pt4, u64 virt) {
     return frame;
 }
 
+// returns frame on success, 0 on failure
 u64 Paging::translate(u64 *pt4, u64 virt) {
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {

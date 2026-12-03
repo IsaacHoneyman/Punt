@@ -1,4 +1,5 @@
 #include "memory/physical.hpp"
+#include "cpu/x86.hpp"
 #include "drivers/serial.hpp"
 #include "boot/limine.h"
 #include "kernel/panic.hpp"
@@ -72,7 +73,9 @@ void PhysicalMemory::init(limine_memmap_response *map) {
     setUsed(0); // never used in practice so doesnt effect counters
 }
 
+// Returns 0 upon failure
 u64 PhysicalMemory::allocFrame() {
+    InterruptGuard g; // stops interrupts for the duration of the function
     for (size_t w{hint}; w < wordCount; ++w) {
         if (bitmap[w] == ~u64{0}) continue; // no free frame
         u64 bit = __builtin_ctzll(~bitmap[w]); // lowest 1 position
@@ -86,6 +89,7 @@ u64 PhysicalMemory::allocFrame() {
 }
 
 void PhysicalMemory::freeFrame(u64 physical) {
+    InterruptGuard g; // stops interrupts for the duration of the function
     u64 frame{physical / FRAME_SIZE};
 
     if (physical % FRAME_SIZE) 

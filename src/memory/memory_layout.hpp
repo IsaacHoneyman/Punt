@@ -8,9 +8,7 @@ inline constexpr u64 WORD_BITS  = 64;
 inline constexpr u64 BYTE_BITS  = 8;
 inline constexpr u64 KIBI_BYTES = 1024;
 
-
-constexpr u64 TEST_VIRT = 0xffffc00000000000;
-
+inline constexpr u64 TEST_VIRT = 0xffffc00000000000; // pt4 index 384
 inline constexpr u64 HEAP_START = 0xFFFFE98000000000; // pt4 index 467
 inline constexpr u64 HEAP_END = 0xFFFFEA0000000000; // pt4 index 468 (exclusive)
 inline constexpr u64 STACK_START = 0xFFFFF00000000000; // pt4 index 480

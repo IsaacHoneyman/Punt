@@ -4,6 +4,7 @@
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
+#include "cpu/x86.hpp"
 
 namespace {
 
@@ -59,6 +60,7 @@ void Heap::init() {
 }
 
 void* Heap::alloc(u64 size) {
+    InterruptGuard g; // stops interrupts for the duration of the function
     if (size == 0 || size >= HEAP_END - HEAP_START) return nullptr;
     size = (size + 15) & ~u64{15}; // align to 16 bytes (some computers need this)
     for (Block* b = first(); inHeap(b); b = next(b)) {
@@ -83,6 +85,7 @@ void* Heap::alloc(u64 size) {
 }
 
 void Heap::free(void *ptr) {
+    InterruptGuard g; // stops interrupts for the duration of the function
     if (ptr == nullptr) return;
     Block* b = headerOf(ptr);
     if (reinterpret_cast<u64>(ptr) & 0xF)
@@ -95,6 +98,7 @@ void Heap::free(void *ptr) {
 }
 
 Heap::Stats Heap::getHeapInfo() {
+    InterruptGuard g; // stops interrupts for the duration of the function
     Heap::Stats s{};
     for (Block* b = first(); inHeap(b); b = next(b)) {
         ++s.blockCount;
