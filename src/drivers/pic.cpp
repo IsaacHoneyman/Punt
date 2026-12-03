@@ -11,6 +11,8 @@ constexpr u16 SLAVE_DATA = 0xA1;
 
 volatile u64 tickCount = 0;
 
+PIntervalTimer::TickHook* tickHook{nullptr};
+
 }
 
 void PInterruptController::init() {
@@ -42,5 +44,7 @@ void PIntervalTimer::init(u32 hz) {
     outBytePaused(0x40, div >> 8);
 }
 
-void PIntervalTimer::onTick() { tickCount = tickCount + 1; }
+void PIntervalTimer::setTickHook(TickHook *fn) { tickHook = fn; }
+
+void PIntervalTimer::onTick() { tickCount = tickCount + 1; if (tickHook) tickHook(tickCount); }
 u64 PIntervalTimer::getTick() { return tickCount; }

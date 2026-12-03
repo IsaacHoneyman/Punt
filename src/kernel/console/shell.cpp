@@ -25,6 +25,7 @@ constexpr char HELP_MESSAGE[] =
     "clear      clear the screen and reset the cursor\n"
     "mem        physical memory information\n"
     "heap       heap information\n"
+    "sched      scheduler information\n"
     "uptime     current uptime\n"
     "sleep <ms> sleep for given milliseconds\n"
     "reboot     restart the CPU, (kills a VM)\n";
@@ -39,6 +40,7 @@ constexpr char TEST_HELP_MESSAGE[] =
     "switchtest run switch test\n"
     "spawntest  run spawn test\n"
     "tasktest   two tasks animate while the shell runs\n"
+    "reaptest   finished tasks get freed (run with no other tasks alive)\n"
     "test       run all tests\n\n"
     
     "pagefault  intentional pagefault\n"
@@ -63,7 +65,13 @@ void displayMem() {
 void displayHeap() {
     Heap::Stats s = Heap::getHeapInfo();
     KernelConsole::writeFAccent(
-        "used ", s.usedBytes >> 10, " KiB | free ", s.freeBytes >> 10, " KiB | blocks ", s.blockCount, " | size ", s.heapSize >> 10, " KiB");
+        "used ", s.usedBytes >> 10, " KiB | free ", s.freeBytes >> 10, " KiB | blocks ", s.blockCount, " | size ", s.heapSize >> 10, " KiB\n");
+}
+
+void displayScheduler() {
+    Scheduler::Stats s = Scheduler::getSchedulerInfo();
+    KernelConsole::writeFAccent(
+        "tasks ", s.taskCount, " | running ", s.runningCount, " | ready ", s.readyCount, " | sleeping ", s.sleepingCount, " | finished ", s.finishedCount, "\n");
 }
 
 void displayUptime() {
@@ -75,13 +83,8 @@ void sleep(const char *args) {
     u64 ms;
     if (!String::parse(args, ms)) { respond("Usage: sleep <ms>\n"); }
     else { 
-        u64 time = PIntervalTimer::getTick();
         KernelConsole::writeFAccent("Sleeping for ", ms, "ms\n");
-        while (true) {
-            Scheduler::yield();
-            asm volatile("hlt");
-            if (PIntervalTimer::getTick() - time > ms) break;
-        }                
+        Scheduler::sleep(ms);        
     }
 }
 
@@ -104,8 +107,7 @@ void logKeys() {
                 e.shift ? " shift" : "", e.ctrl ? " ctrl" : "", e.alt ? " alt" : "", "\n");
         }
         if (!done) {
-            Scheduler::yield();
-            asm volatile("hlt");
+            Scheduler::sleep(1);
         }
     }
 }
@@ -279,8 +281,6 @@ void switchTest() {
         switchTask = &t;
         during = PhysicalMemory::getUsedFrames();
 
-        // First switch enters via the fake frame -> taskTrampoline -> switchTaskFn.
-        // Later switches resume it where it called switchTo. Each one returns here.
         for (u64 i = 0; i < SWITCHES; ++i) {
             switchTo(&shellRsp, t.rsp);
             if (switchCounter != i + 1) fail("counter wrong after a switch");
@@ -318,8 +318,7 @@ void animate(u64 y, u32 hex) {
         fb.drawRect(x, y, x + SIZE, y + SIZE, fg);
         oldX = x;
 
-        u64 until = PIntervalTimer::getTick() + TICKS_PER_FRAME;
-        while (PIntervalTimer::getTick() < until) Scheduler::yield();
+        Scheduler::sleep(TICKS_PER_FRAME);
     }
     fb.drawRect(oldX, y, oldX + SIZE, y + SIZE, bg);
 }
@@ -335,6 +334,35 @@ void taskTest() {
     respond("tasktest: two tasks animating at the bottom; shell should stay usable\n");
 }
 
+u64 reapRuns; 
+void reapTaskFn() { ++reapRuns; } 
+
+void reapTest() {
+    constexpr u64 N = 8;
+    auto fail = [](const char* what, u64 v) { Panic::panic("reaptest: ", what, " (", v, ")"); };
+
+    for (u64 i = 0; i < 4; ++i) Scheduler::yield();
+
+    u64 framesBefore = PhysicalMemory::getUsedFrames();
+    u64 heapBefore = Heap::getHeapInfo().usedBytes;
+    reapRuns = 0;
+
+    for (u64 i = 0; i < N; ++i)
+        if (!Scheduler::spawn(reapTaskFn)) fail("spawn failed", i);
+
+    for (u64 i = 0; i < 2 * N + 2; ++i) Scheduler::yield();
+
+    if (reapRuns != N) fail("not every task ran", reapRuns);
+
+    u64 heapAfter = Heap::getHeapInfo().usedBytes;
+    if (heapAfter != heapBefore) fail("heap not freed: usedBytes now", heapAfter);
+
+    u64 framesAfter = PhysicalMemory::getUsedFrames();
+    if (framesAfter > framesBefore + 3) fail("frames not freed: extra frames", framesAfter - framesBefore);
+
+    KernelConsole::writeFAccent("reaptest: ", N, " tasks ran and were freed, PASS\n");
+}
+
 void test() {
     memTest();
     mapTest();
@@ -342,6 +370,7 @@ void test() {
     stackTest();
     switchTest();
     spawnTest();
+    reapTest(); // before taskTest: its animating tasks would finish mid-measurement
     taskTest();
 }
 
@@ -385,6 +414,7 @@ void runCommand(const char *cmd, const char *args, size_t argsLen) {
     else if (match("clear")) KernelConsole::clear();
     else if (match("mem")) displayMem();
     else if (match("heap")) displayHeap();
+    else if (match("sched")) displayScheduler();
     else if (match("uptime")) displayUptime();
     else if (matchAllowArgs("sleep")) sleep(args);
     else if (match("reboot")) reboot();
@@ -398,6 +428,7 @@ void runCommand(const char *cmd, const char *args, size_t argsLen) {
     else if (match("switchtest")) switchTest();
     else if (match("spawntest")) spawnTest();
     else if (match("tasktest")) taskTest();
+    else if (match("reaptest")) reapTest();
     else if (match("test")) test();
 
     else if (match("pagefault")) pageFault();

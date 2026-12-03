@@ -3,7 +3,6 @@
 
 struct limine_memmap_response;
 
-
 namespace PhysicalMemory {
 
 void init(limine_memmap_response* map); 

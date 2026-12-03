@@ -115,8 +115,7 @@ void getInput(char (&out)[128]) {
                 out[len++] = e.symbol;
             }
         }
-        Scheduler::yield();
-        asm volatile("hlt");
+        Scheduler::sleep(1);
     }
 }
 

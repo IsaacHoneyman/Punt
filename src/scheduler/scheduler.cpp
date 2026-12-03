@@ -1,4 +1,5 @@
-#include "scheduler.hpp"
+#include "scheduler/scheduler.hpp"
+#include "drivers/pic.hpp"
 #include "memory/memory_layout.hpp"
 #include "scheduler/task.hpp"
 #include "cpu/x86.hpp"
@@ -6,11 +7,32 @@
 
 namespace {
 
-Task* current{nullptr};
+constexpr u64 SLICE = 10; // 10 ms before preempt
+
+Task* current{nullptr}, *idle{nullptr};
 u64 nextId{1}; // 0 is kmain
 u64 nextSlot{0};
+u64 slice{SLICE};
 
 u64 getSlotBase(u64 slot) { return STACK_START + slot * STACK_SLOT + (STACK_SLOT - STACK_SIZE); }
+
+// Runs with interrupts off
+void onTick(u64 tick) {
+    bool woke{false};
+    for (Task* t = current->next; t != current; t = t->next) {
+        if (t->state == Task::State::Sleeping && t->wakeTick <= tick) {
+            t->state = Task::State::Ready;
+            woke = true;
+        }
+    }
+
+    if (woke && current == idle) { slice = SLICE; Scheduler::yield(); return; }
+    if (--slice == 0) { slice = SLICE; Scheduler::yield(); }
+}
+
+void idleTask() {
+    for (;;) asm volatile("sti; hlt");
+}
 
 } // namesapce
 
@@ -18,6 +40,8 @@ void Scheduler::init() {
     current = new Task(); // set up kmain as a task
     current->state = Task::State::Running;
     current->next = current;
+    idle = Scheduler::spawn(idleTask);
+    PIntervalTimer::setTickHook(onTick);
 }
 
 Task* Scheduler::spawn(Task::Fn *fn) {
@@ -41,12 +65,25 @@ Task* Scheduler::spawn(Task::Fn *fn) {
 }
 
 void Scheduler::yield() {
+    InterruptGuard g;
+    Task* before = current;
     Task* next = current->next;
-    while (next != current && next->state != Task::State::Ready) next = next->next;
-    if (next == current) {
-        if (current->state == Task::State::Running) return;
-        Panic::panic("no task to run");
+    while (next != current && (next->state != Task::State::Ready || next == idle)) {
+        if (next->state == Task::State::Finished) {
+            before->next = next->next; 
+            delete next;               
+            next = before->next;  
+            continue;
+        }
+        before = next;
+        next = next->next;
     }
+    if (next == current) {
+        if (current->state == Task::State::Running) return; // nothing else ready
+        next = idle; // No one is ready go idle
+    }
+    slice = SLICE;
+
     Task* prev = current;
     if (prev->state == Task::State::Running) prev->state = Task::State::Ready;
     next->state = Task::State::Running;
@@ -54,8 +91,37 @@ void Scheduler::yield() {
     switchTo(&prev->rsp, current->rsp);
 }
 
+void Scheduler::sleep(u64 ms) {
+    u64 now = PIntervalTimer::getTick();
+    sleepUntil(now + ms);
+}
+
+void Scheduler::sleepUntil(u64 tick) {
+    u64 now = PIntervalTimer::getTick();
+    if (tick <= now) return;
+    InterruptGuard g;
+    current->wakeTick = tick;
+    current->state = Task::State::Sleeping;
+    yield();
+}
+
 void Scheduler::exit() {
     current->state = Task::State::Finished;
     yield();
     Panic::panic("exit: resumed a finished task");
+}
+
+Scheduler::Stats Scheduler::getSchedulerInfo() {
+    Stats s{};
+    Task* cur = current;
+    do {
+        ++s.taskCount;
+        if (cur->state == Task::State::Running) ++s.runningCount;
+        else if (cur->state == Task::State::Ready) ++s.readyCount;
+        else if (cur->state == Task::State::Sleeping) ++s.sleepingCount;
+        else ++s.finishedCount;
+        cur = cur->next;
+    }
+    while (cur != current);
+    return s;
 }

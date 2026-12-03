@@ -7,7 +7,10 @@ namespace PInterruptController {
 } // ProgrammableInterruptController
 
 namespace PIntervalTimer { 
+    using TickHook = void(u64);
+
     void init(u32 hz);
     void onTick();
     u64 getTick();
+    void setTickHook(TickHook* fn);
 }

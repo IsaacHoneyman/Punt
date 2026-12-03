@@ -8,6 +8,7 @@ struct Task {
     enum class State : u8 {
         Ready,
         Running,
+        Sleeping,
         Finished
     };
 
@@ -15,6 +16,7 @@ struct Task {
     Task(u64 id, Fn* entry, u64 stackBase);    
 
     u64 id{0};
+    u64 wakeTick{};
     State state{State::Ready};
     u64 rsp{0}; // stack pointer
     Stack stack; // stack it owns
