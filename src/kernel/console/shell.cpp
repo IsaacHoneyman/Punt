@@ -5,6 +5,7 @@
 #include "drivers/pic.hpp"
 #include "kernel/panic.hpp"
 #include "lib/mem.hpp"
+#include "memory/memory_layout.hpp"
 #include "lib/string.hpp"
 #include "memory/heap.hpp"
 #include "memory/hhdm.hpp"
@@ -81,9 +82,6 @@ void reboot() {
 }
 
 // -- Test Commands ---
-
-// Unused higher-half address for tests: not kernel image, not HHDM.
-constexpr u64 TEST_VIRT = 0xffffc00000000000;
 
 void logKeys() {
     respond("Logging keys, press Esc to stop\n");

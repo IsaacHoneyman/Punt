@@ -9,7 +9,7 @@ namespace {
 
 constexpr u32 MAGIC{0xF0EBEEEE};
 constexpr u64 ALIGN{16};
-constexpr u64 MIN_GROW = 64 * 1024; // 64 KiB chunks
+constexpr u64 MIN_GROW = 64 * KIBI_BYTES; // 64 KiB chunks
 
 struct Block {
     u64 size; // usable bytes
@@ -30,6 +30,7 @@ bool grow(u64 bytes) {
     u64 start{heapEnd};
     bool complete{true};
     for (size_t f = 0; f < bytes / PAGE_SIZE; ++f) {
+        if (heapEnd + PAGE_SIZE > HEAP_END) { complete = false; break; }
         u64 frame = PhysicalMemory::allocFrame();
         if (frame == 0) { complete = false; break; } // out of RAM
         if (!Paging::map(Paging::getKernelPt4(), heapEnd, frame, Paging::READ_WRITE | Paging::NO_EXECUTE)) {
@@ -58,7 +59,7 @@ void Heap::init() {
 }
 
 void* Heap::alloc(u64 size) {
-    if (size == 0) return nullptr;
+    if (size == 0 || size >= HEAP_END - HEAP_START) return nullptr;
     size = (size + 15) & ~u64{15}; // align to 16 bytes (some computers need this)
     for (Block* b = first(); inHeap(b); b = next(b)) {
         if (!b->free) continue;
