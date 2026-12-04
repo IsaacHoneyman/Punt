@@ -4,18 +4,20 @@
 #include "drivers/serial.hpp"
 #include "kernel/panic.hpp"
 #include "memory/hhdm.hpp"
-#include "lib/mem.hpp"
+#include "lib/bytes.hpp"
 #include "memory/memory_layout.hpp"
 #include "memory/physical.hpp"
 
 namespace {
 
-constexpr u64 ADDRESS_MASK = ((u64{1} << 40) - 1) << 12;
-constexpr u64 PT_SHIFTS[3] = {39, 30, 21};
+bool sealedKernelHalf{false};
 
-u64* traverseTable(u64* table, u16 index, bool create) {
+u64* traverseTable(u64* table, u16 index, bool create, bool pt4) {
     if (!(table[index] & Paging::Flag::PRESENT)) { // table or address not present
         if (!create) return nullptr;
+
+        if (sealedKernelHalf && pt4 && index >= 256) Panic::panic("Paging: attempt to edit locked kernel pt4 | index: ", index);
+
         u64 frame = PhysicalMemory::allocFrame();
         if (frame == 0) return nullptr;
         memset(Memory::toVirtual<u64>(frame), 0, PAGE_SIZE); // zero out
@@ -38,7 +40,9 @@ extern "C" char
     dataStart[], dataEnd[];
 
 u64 *kernelPt4, kernelPt4Phys;
-u64 physicalBase, virtualBase;
+u64 basePhys, baseVirt;
+
+u64 currentPt4Phys;
 
 } // namespace
 
@@ -50,13 +54,13 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
     kernelPt4 = Memory::toVirtual<u64>(kernelPt4Phys);
     memset(kernelPt4, 0, FRAME_SIZE);
 
-    physicalBase = ea->physical_base;
-    virtualBase = ea->virtual_base;
+    basePhys = ea->physical_base;
+    baseVirt = ea->virtual_base;
 
     auto mapSection = [](char* startSym, char* endSym, u64 flags) {
         u64 start = reinterpret_cast<u64>(startSym);
         u64 size = reinterpret_cast<u64>(endSym) - start; 
-        u64 phys = start - virtualBase + physicalBase;
+        u64 phys = start - baseVirt + basePhys;
         if (!mapRange(kernelPt4, start, phys, size, flags))
             Panic::panic("Paging: out of memory mapping kernel at ", Hex{start, 16});
     };
@@ -90,7 +94,7 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
 
     // check new tables before enabling them
     auto expectKernel = [](u64 virt, const char* what) {
-        if (translate(kernelPt4, virt) != virt - virtualBase + physicalBase)
+        if (translate(kernelPt4, virt) != virt - baseVirt + basePhys)
             Panic::panic("Paging: ", what, " mapped wrong at ", Hex{virt, 16});
     };
 
@@ -105,7 +109,7 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
         Panic::panic("Paging: HHDM mapped wrong");                     
 
     // Switch: CR3 takes the physical address of the top table.
-    asm volatile("mov cr3, %0" :: "r"(kernelPt4Phys) : "memory");
+    setCurrentRootPhysical(kernelPt4Phys);
     Serial::writeF("Paging: on our own tables\n");
 
     Serial::writeF("Paging: ", PhysicalMemory::getUsedFrames() - before, " frames for tables\n");
@@ -116,10 +120,10 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
     if ((virt | phys) & 0xFFF) Panic::panic("Page map: unaligned ", Hex{virt, 16}, " - ", Hex{phys, 16});
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
-        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, true);
+        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, true, i == 0);
         if (table == nullptr) return false;
     }
-    u64& e = table[(virt >> 12) & 511];
+    u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
     if (e & Flag::PRESENT) Panic::panic("Page map: already mapped ", Hex{virt, 16}, " - ", Hex{phys, 16});
     e = phys | flags | PRESENT; 
     return true;
@@ -131,10 +135,10 @@ u64 Paging::unmap(u64 *pt4, u64 virt) {
     if (virt & 0xFFF) Panic::panic("Page unmap: unaligned ", Hex{virt, 16});
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
-        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false);
+        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0);
         if (table == nullptr) return 0;
     }
-    u64& e = table[(virt >> 12) & 511];
+    u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
     if (!(e & Flag::PRESENT)) return 0;
     u64 frame = e & ADDRESS_MASK;
     e = 0; // clear
@@ -146,12 +150,45 @@ u64 Paging::unmap(u64 *pt4, u64 virt) {
 u64 Paging::translate(u64 *pt4, u64 virt) {
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
-        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false);
+        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0);
         if (table == nullptr) return 0;
     }
-    u64& e = table[(virt >> 12) & 511];
+    u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
     if (!(e & Flag::PRESENT)) return 0;
     return (e & ADDRESS_MASK) | (virt & 0xFFF);
 }
 
-u64* Paging::getKernelPt4() { return kernelPt4; }
+void Paging::setCurrentRootPhysical(u64 pt4) {
+    InterruptGuard g;
+    currentPt4Phys = pt4;
+    asm volatile("mov cr3, %0" :: "r"(pt4) : "memory");
+}
+
+u64 Paging::getCurrentRootPhysical() { return currentPt4Phys; }
+
+u64 Paging::getKernelRootPhysical() { return kernelPt4Phys; }
+u64* Paging::getKernelRootVirtual() { return kernelPt4; }
+
+void Paging::sealKernelHalf() {
+    if (baseVirt != KERNEL_START)
+        Panic::panic("Kernel Page Seal: KERNEL_START ", Hex{KERNEL_START, 16}, " != load address ", Hex{baseVirt, 16});
+
+    traverseTable(kernelPt4, (TEST_VIRT >> PT_SHIFTS[0]) & 511, true, true); // create virt page if not existing
+
+    #define isPresent(mem, msg) if (!traverseTable(kernelPt4, (mem >> PT_SHIFTS[0]) & 511, false, true)) \
+        Panic::panic("Kernel Page Seal: ", msg)
+
+    isPresent(TEST_VIRT, "test pt4 is missing");
+    isPresent(Memory::hhdmOffset, "hhdm pt4 is missing");
+    isPresent(HEAP_START, "heap pt4 entry is missing");
+    isPresent(STACK_START, "stack pt4 entry is missing");
+    isPresent(KERNEL_START, "kernel pt4 entry is missing");
+
+    Serial::write("Kernel Page Seal: pt4 sealed\n");
+
+    sealedKernelHalf = true; 
+
+    #undef isPresent
+}
+
+bool Paging::isKernelHalfSealed() { return sealedKernelHalf; }

@@ -7,7 +7,7 @@
 #include "lib/util.hpp"
 #include "memory/hhdm.hpp"
 #include "memory/memory_layout.hpp"
-#include "lib/mem.hpp"
+#include "lib/bytes.hpp"
 
 namespace {
 

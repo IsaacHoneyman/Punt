@@ -5,10 +5,11 @@
 #include "drivers/keyboard.hpp"
 #include "drivers/pic.hpp"
 #include "kernel/panic.hpp"
-#include "lib/mem.hpp"
+#include "lib/bytes.hpp"
 #include "memory/memory_layout.hpp"
 #include "lib/string.hpp"
 #include "memory/heap.hpp"
+#include "memory/address_space.hpp"
 #include "memory/hhdm.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
@@ -37,6 +38,7 @@ constexpr char TEST_HELP_MESSAGE[] =
     "maptest    page table mapping test, should read 0xC0FFEE\n"
     "heaptest   run heap test\n"
     "stacktest  run stack test\n"
+    "astest     run address space test\n"
     "switchtest run switch test\n"
     "spawntest  run spawn test\n"
     "tasktest   two tasks animate while the shell runs\n"
@@ -150,15 +152,15 @@ void memTest() {
 
 void mapTest() {
     u64 frame = PhysicalMemory::allocFrame();
-    if (!Paging::map(Paging::getKernelPt4(), TEST_VIRT, frame, Paging::READ_WRITE | Paging::NO_EXECUTE)) {
+    if (!Paging::map(Paging::getKernelRootVirtual(), TEST_VIRT, frame, Paging::READ_WRITE | Paging::NO_EXECUTE)) {
         respond("map failed\n");
         return;
     }
     *reinterpret_cast<volatile u64*>(TEST_VIRT) = 0xC0FFEE;
     u64 back = *Memory::toVirtual<volatile u64>(frame);
     KernelConsole::writeFAccent("frame ", Hex{frame, 16}, " translate ",
-        Hex{Paging::translate(Paging::getKernelPt4(), TEST_VIRT), 16}, " read back ", Hex{back}, "\n");
-    PhysicalMemory::freeFrame(Paging::unmap(Paging::getKernelPt4(), TEST_VIRT));
+        Hex{Paging::translate(Paging::getKernelRootVirtual(), TEST_VIRT), 16}, " read back ", Hex{back}, "\n");
+    PhysicalMemory::freeFrame(Paging::unmap(Paging::getKernelRootVirtual(), TEST_VIRT));
 }
 
 void heapTest() {
@@ -229,7 +231,7 @@ void heapTest() {
 
 void stackTest() {
     u64 base = TEST_VIRT + STACK_SLOT - STACK_SIZE;
-    u64* pt4 = Paging::getKernelPt4();
+    u64* pt4 = Paging::getKernelRootVirtual();
     auto fail = [](const char* what) { Panic::panic("stacktest: ", what); };
     constexpr u64 STACK_FRAMES = STACK_SIZE / PAGE_SIZE;
     u64 before = PhysicalMemory::getUsedFrames();
@@ -254,6 +256,45 @@ void stackTest() {
     if (after - before > 3) fail("frames leaked beyond page tables");
 
     respond("stacktest: PASS\n");
+}
+
+void addressSpaceTest() {
+    constexpr u64 USER_VIRT = 0x400000;
+    auto fail = [](const char* what) { Panic::panic("astest: ", what); };
+    u64* kernelPt4 = Paging::getKernelRootVirtual();
+    u64 before = PhysicalMemory::getUsedFrames();
+    {
+        AddressSpace as;
+        if (!as.valid()) fail("construction failed");
+        u64* pt4 = Memory::toVirtual<u64>(as.getRootPhysical());
+
+        if (memcmp(pt4 + 256, kernelPt4 + 256, PAGE_SIZE / 2) != 0) fail("kernel half not copied");
+        for (u64 i = 0; i < 256; ++i)
+            if (pt4[i]) fail("user half not empty");
+
+        u64 frame = PhysicalMemory::allocFrame();
+        if (!frame) fail("out of frames");
+        if (!Paging::map(pt4, USER_VIRT, frame, Paging::READ_WRITE | Paging::NO_EXECUTE)) fail("map failed");
+        if (Paging::translate(pt4, USER_VIRT) != frame) fail("not mapped in address space");
+        if (Paging::translate(kernelPt4, USER_VIRT)) fail("user mapping leaked into kernel pt4");
+        if (PhysicalMemory::getUsedFrames() - before != 5) fail("expected pt4 + pt3 + pt2 + pt1 + page");
+
+        *Memory::toVirtual<volatile u64>(frame) = 0xC0FFEE;
+
+        u64 old = Paging::getCurrentRootPhysical();
+        Paging::setCurrentRootPhysical(as.getRootPhysical());
+        if (Paging::getCurrentRootPhysical() != as.getRootPhysical()) fail("cr3 not switched");
+        u64 seen = *reinterpret_cast<volatile u64*>(USER_VIRT);
+        *reinterpret_cast<volatile u64*>(USER_VIRT) = 0xBEEF;
+        respond("astest: running on the new address space\n");
+        Paging::setCurrentRootPhysical(old);
+
+        if (seen != 0xC0FFEE) fail("wrong value through the user mapping");
+        if (*Memory::toVirtual<volatile u64>(frame) != 0xBEEF) fail("write through the user mapping lost");
+    }
+    if (PhysicalMemory::getUsedFrames() != before) fail("frames leaked on destroy");
+
+    respond("astest: PASS\n");
 }
 
 u64 shellRsp;         
@@ -368,6 +409,7 @@ void test() {
     mapTest();
     heapTest();
     stackTest();
+    addressSpaceTest();
     switchTest();
     spawnTest();
     reapTest(); // before taskTest: its animating tasks would finish mid-measurement
@@ -386,9 +428,9 @@ void memPanic() {
 
 void unmapTest() {
     u64 frame = PhysicalMemory::allocFrame();
-    (void)Paging::map(Paging::getKernelPt4(), TEST_VIRT, frame, Paging::READ_WRITE | Paging::NO_EXECUTE);
+    (void)Paging::map(Paging::getKernelRootVirtual(), TEST_VIRT, frame, Paging::READ_WRITE | Paging::NO_EXECUTE);
     *reinterpret_cast<volatile u64*>(TEST_VIRT) = 1; // tlb caches
-    PhysicalMemory::freeFrame(Paging::unmap(Paging::getKernelPt4(), TEST_VIRT));
+    PhysicalMemory::freeFrame(Paging::unmap(Paging::getKernelRootVirtual(), TEST_VIRT));
     (void)*reinterpret_cast<volatile u64*>(TEST_VIRT);
     respond("no fault: unmap/invlpg broken\n");
 }
@@ -425,6 +467,7 @@ void runCommand(const char *cmd, const char *args, size_t argsLen) {
     else if (match("maptest")) mapTest();
     else if (match("heaptest")) heapTest();
     else if (match("stacktest")) stackTest();
+    else if (match("astest")) addressSpaceTest();
     else if (match("switchtest")) switchTest();
     else if (match("spawntest")) spawnTest();
     else if (match("tasktest")) taskTest();

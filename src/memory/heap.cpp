@@ -34,7 +34,7 @@ bool grow(u64 bytes) {
         if (heapEnd + PAGE_SIZE > HEAP_END) { complete = false; break; }
         u64 frame = PhysicalMemory::allocFrame();
         if (frame == 0) { complete = false; break; } // out of RAM
-        if (!Paging::map(Paging::getKernelPt4(), heapEnd, frame, Paging::READ_WRITE | Paging::NO_EXECUTE)) {
+        if (!Paging::map(Paging::getKernelRootVirtual(), heapEnd, frame, Paging::READ_WRITE | Paging::NO_EXECUTE)) {
             PhysicalMemory::freeFrame(frame);
             complete = false; // out of RAM for page tables
             break;

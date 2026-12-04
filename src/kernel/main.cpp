@@ -70,6 +70,8 @@ extern "C" void kmain() {
     Heap::init();
     Scheduler::init();
 
+    Paging::sealKernelHalf(); // no more pt4 kernel entries 
+
     asm volatile("sti");
     
     KernelCommand::run();

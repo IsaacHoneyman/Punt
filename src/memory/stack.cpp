@@ -4,7 +4,7 @@
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
 
-Stack::Stack(u64* pt4, u64 base, u64 size, u64 flags) {
+Stack::Stack(u64* rootVirtual, u64 base, u64 size, u64 flags) {
     if (base % PAGE_SIZE) Panic::panic("Stack: base unaligned ", Hex{base, 16});
     if (size == 0 || size % PAGE_SIZE) Panic::panic("Stack: size unaligned ", Hex{size, 16});
 
@@ -12,13 +12,13 @@ Stack::Stack(u64* pt4, u64 base, u64 size, u64 flags) {
     for (u64 i = base; i < base + size; i += PAGE_SIZE) {
         u64 frame = PhysicalMemory::allocFrame();
         if (frame == 0) { success = false; break; }
-        if (!Paging::map(pt4, i, frame, flags)) { success = false; PhysicalMemory::freeFrame(frame); break; }
+        if (!Paging::map(rootVirtual, i, frame, flags)) { success = false; PhysicalMemory::freeFrame(frame); break; }
     }
 
     if (!success) {
         for (u64 i = base; i < base + size; i += PAGE_SIZE) {
-            if (Paging::translate(pt4, i)) { // page was mapped
-                PhysicalMemory::freeFrame(Paging::unmap(pt4, i));
+            if (Paging::translate(rootVirtual, i)) { // page was mapped
+                PhysicalMemory::freeFrame(Paging::unmap(rootVirtual, i));
             }
         }
         // set to non-valid state
@@ -28,7 +28,7 @@ Stack::Stack(u64* pt4, u64 base, u64 size, u64 flags) {
         return;
     }
 
-    this->pt4 = pt4;
+    this->pt4 = rootVirtual;
     this->base = base;
     this->size = size;
 } 

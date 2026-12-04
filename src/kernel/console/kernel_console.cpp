@@ -3,7 +3,7 @@
 #include "drivers/font.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"
-#include "lib/mem.hpp"
+#include "lib/bytes.hpp"
 #include "lib/types.hpp"
 #include "lib/util.hpp"
 #include "scheduler/scheduler.hpp"

@@ -21,7 +21,14 @@ void init(limine_executable_address_response* ea, limine_memmap_response* map);
 u64 unmap(u64* pt4, u64 virt);
 u64 translate(u64* pt4, u64 virt);
 
-u64* getKernelPt4();
+void setCurrentRootPhysical(u64 root);
+u64 getCurrentRootPhysical();
+
+u64 getKernelRootPhysical();
+u64* getKernelRootVirtual();
+
+void sealKernelHalf(); // Locks kernel pt4 entries (guarantees all user processes up-to-date) 
+bool isKernelHalfSealed();
 
 }
 

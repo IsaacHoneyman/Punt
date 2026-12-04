@@ -12,13 +12,16 @@ inline constexpr u64 TEST_VIRT = 0xffffc00000000000; // pt4 index 384
 inline constexpr u64 HEAP_START = 0xFFFFE98000000000; // pt4 index 467
 inline constexpr u64 HEAP_END = 0xFFFFEA0000000000; // pt4 index 468 (exclusive)
 inline constexpr u64 STACK_START = 0xFFFFF00000000000; // pt4 index 480
+inline constexpr u64 KERNEL_START = 0xFFFFFFFF80000000; // pt4 index 511
+
 inline constexpr u64 STACK_SLOT = 64 * KIBI_BYTES;
 inline constexpr u64 STACK_SIZE = 16 * KIBI_BYTES;
 
 constexpr u64 alignDown(u64 x) { return x & ~u64{0xFFF}; }
 constexpr u64 alignUp(u64 x) { return (x + 0xFFF) & ~u64{0xFFF}; }
 
-
+constexpr u64 ADDRESS_MASK = ((u64{1} << 40) - 1) << 12;
+constexpr u64 PT_SHIFTS[4] = {39, 30, 21, 12};
 
 /* 
 0-11 page offset
