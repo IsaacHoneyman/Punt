@@ -32,7 +32,7 @@ void PhysicalMemory::init(limine_memmap_response *map) {
     };
 
     u64 highest{0}, bitmapPages{0};
-    for (size_t i{0}; i < map->entry_count; ++i) { // debug inital physical memory layout
+    for (size_t i{0}; i < map->entry_count; ++i) { // debug initial physical memory layout
         limine_memmap_entry* e = map->entries[i];
         Serial::writeF(Hex{e->base, 16}, " - ", Hex{e->base + e->length, 16}, " ", e->type < 9 ? typeNames[e->type] : "Unknown", "\n");
         if (e->type == LIMINE_MEMMAP_USABLE) highest = max(highest, e->base + e->length);

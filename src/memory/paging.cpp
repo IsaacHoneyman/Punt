@@ -12,7 +12,7 @@ namespace {
 
 bool sealedKernelHalf{false};
 
-u64* traverseTable(u64* table, u16 index, bool create, bool pt4) {
+u64* traverseTable(u64* table, u16 index, bool create, bool pt4, bool user) {
     if (!(table[index] & Paging::Flag::PRESENT)) { // table or address not present
         if (!create) return nullptr;
 
@@ -22,6 +22,7 @@ u64* traverseTable(u64* table, u16 index, bool create, bool pt4) {
         if (frame == 0) return nullptr;
         memset(Memory::toVirtual<u64>(frame), 0, PAGE_SIZE); // zero out
         table[index] = frame | Paging::Flag::PRESENT | Paging::Flag::READ_WRITE;
+        if (user) table[index] |= Paging::Flag::USER_SUPERVISOR;
     }
     return Memory::toVirtual<u64>(table[index] & ADDRESS_MASK);
 }
@@ -31,6 +32,10 @@ u64* traverseTable(u64* table, u16 index, bool create, bool pt4) {
         if (!Paging::map(pt4, virt + off, phys + off, flags)) return false;
 
     return true;
+}
+
+bool isUser(u64 virt) {
+    return (virt >> PT_SHIFTS[0] < 256);
 }
 
 extern "C" char 
@@ -120,7 +125,7 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
     if ((virt | phys) & 0xFFF) Panic::panic("Page map: unaligned ", Hex{virt, 16}, " - ", Hex{phys, 16});
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
-        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, true, i == 0);
+        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, true, i == 0, isUser(virt));
         if (table == nullptr) return false;
     }
     u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
@@ -135,7 +140,7 @@ u64 Paging::unmap(u64 *pt4, u64 virt) {
     if (virt & 0xFFF) Panic::panic("Page unmap: unaligned ", Hex{virt, 16});
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
-        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0);
+        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0, isUser(virt));
         if (table == nullptr) return 0;
     }
     u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
@@ -150,7 +155,7 @@ u64 Paging::unmap(u64 *pt4, u64 virt) {
 u64 Paging::translate(u64 *pt4, u64 virt) {
     u64* table = pt4;
     for (size_t i{0}; i < 3; ++i) {
-        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0);
+        table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0, isUser(virt));
         if (table == nullptr) return 0;
     }
     u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
@@ -173,9 +178,9 @@ void Paging::sealKernelHalf() {
     if (baseVirt != KERNEL_START)
         Panic::panic("Kernel Page Seal: KERNEL_START ", Hex{KERNEL_START, 16}, " != load address ", Hex{baseVirt, 16});
 
-    traverseTable(kernelPt4, (TEST_VIRT >> PT_SHIFTS[0]) & 511, true, true); // create virt page if not existing
+    traverseTable(kernelPt4, (TEST_VIRT >> PT_SHIFTS[0]) & 511, true, true, false); // create virt page if not existing
 
-    #define isPresent(mem, msg) if (!traverseTable(kernelPt4, (mem >> PT_SHIFTS[0]) & 511, false, true)) \
+    #define isPresent(mem, msg) if (!traverseTable(kernelPt4, (mem >> PT_SHIFTS[0]) & 511, false, true, false)) \
         Panic::panic("Kernel Page Seal: ", msg)
 
     isPresent(TEST_VIRT, "test pt4 is missing");

@@ -60,3 +60,7 @@ void GlobalDescriptorTable::init() {
 
     asm volatile("ltr %0" : : "r"(Selector::TSS) : "memory"); // loads TSS 
 }
+
+void GlobalDescriptorTable::setUserEntryStack(u64 top) {
+    tss.rsp0 = top;
+}

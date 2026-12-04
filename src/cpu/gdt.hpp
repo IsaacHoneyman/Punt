@@ -17,4 +17,5 @@ using SegmentDescriptor = u64;
 
 namespace GlobalDescriptorTable {
     void init();
+    void setUserEntryStack(u64 top);
 } // GlobalDescriptorTable

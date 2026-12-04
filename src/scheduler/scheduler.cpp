@@ -1,9 +1,12 @@
 #include "scheduler/scheduler.hpp"
+#include "cpu/gdt.hpp"
 #include "drivers/pic.hpp"
 #include "memory/memory_layout.hpp"
+#include "memory/paging.hpp"
 #include "scheduler/task.hpp"
 #include "cpu/x86.hpp"
 #include "kernel/panic.hpp"
+#include "user/user.hpp"
 
 namespace {
 
@@ -53,7 +56,7 @@ Task* Scheduler::spawn(Task::Fn *fn) {
     }
 
     Task* t = new Task(id, fn, getSlotBase(slot));
-    if (!t->stack.valid()) { delete t; return nullptr; }
+    if (!t->isValid()) { delete t; return nullptr; } 
 
     {
         InterruptGuard g;
@@ -61,6 +64,30 @@ Task* Scheduler::spawn(Task::Fn *fn) {
         current->next = t;
     }
     
+    return t;
+}
+
+Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp) {
+    u64 id, slot;
+    {
+        InterruptGuard g;
+        id = nextId++;
+        slot = nextSlot++;
+    }
+
+    Task* t = new Task(id, User::startTask, getSlotBase(slot));
+    t->space = space;
+    t->userEntry = entry;
+    t->userInitialRsp = initialRsp; 
+
+    if (!t->isValid()) { delete t; return nullptr; }
+
+    {
+        InterruptGuard g;
+        t->next = current->next;
+        current->next = t;
+    }
+
     return t;
 }
 
@@ -88,9 +115,15 @@ void Scheduler::yield() {
     if (prev->state == Task::State::Running) prev->state = Task::State::Ready;
     next->state = Task::State::Running;
     current = next;
+
+    if (current->space) GlobalDescriptorTable::setUserEntryStack(current->stack.top()); // stack switch to in kernel mode
+    u64 toSpace = current->space ? current->space->getRootPhysical() : Paging::getKernelRootPhysical();
+    if (toSpace != Paging::getCurrentRootPhysical()) Paging::setCurrentRootPhysical(toSpace);
     switchTo(&prev->rsp, current->rsp);
 }
 
+Task* Scheduler::getCurrent() { return current; }
+  
 void Scheduler::sleep(u64 ms) {
     u64 now = PIntervalTimer::getTick();
     sleepUntil(now + ms);

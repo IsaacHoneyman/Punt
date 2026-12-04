@@ -1,5 +1,6 @@
 #pragma once
 #include "lib/types.hpp"
+#include "memory/address_space.hpp"
 #include "memory/stack.hpp"
 
 struct Task {
@@ -14,13 +15,26 @@ struct Task {
 
     Task() = default; 
     Task(u64 id, Fn* entry, u64 stackBase);    
+    ~Task();
+
+    Task(const Task&) = delete;
+    Task& operator=(const Task&) = delete;
+    Task(Task&&) noexcept = delete;
+    Task& operator=(Task&&) noexcept = delete;
 
     u64 id{0};
     u64 wakeTick{};
     State state{State::Ready};
+
     u64 rsp{0}; // stack pointer
     Stack stack; // stack it owns
+
+    AddressSpace* space{nullptr};
+    u64 userEntry{0}, userInitialRsp{0}; // only read once at start
+
     Task* next{nullptr}; // circular task set
+
+    bool isValid() const { return stack.valid() && (!space || space->valid()); } // nullptr is okay (i.e. kernel)
 };
 
 extern "C" void switchTo(u64* saveRsp, u64 newRsp);

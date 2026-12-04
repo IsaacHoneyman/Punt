@@ -1,4 +1,5 @@
 #include "kernel/console/shell.hpp"
+#include "cpu/gdt.hpp"
 #include "cpu/x86.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "kernel/console/kernel_console.hpp"
@@ -43,13 +44,16 @@ constexpr char TEST_HELP_MESSAGE[] =
     "spawntest  run spawn test\n"
     "tasktest   two tasks animate while the shell runs\n"
     "reaptest   finished tasks get freed (run with no other tasks alive)\n"
+    "usertest   user task runs in ring 3 and is preempted, then freed\n"
     "test       run all tests\n\n"
     
     "pagefault  intentional pagefault\n"
     "mempanic   performs a double free (should panic)\n"
     "unmaptest  check unmapping truly unmaps, should fault\n"
     "rotest     test data is read only, should fault\n"
-    "nxtest     check non executable data can't be executed, should fault\n";
+    "nxtest     check non executable data can't be executed, should fault\n"
+    "userhlt    hlt in ring 3, should #GP\n"
+    "userkread  ring 3 reads kernel memory, should #PF\n";
 
 constexpr char UNKNOWN_COMMAND_MESSAGE[] = "Unknown command: type help | testhelp for list of commands";
 
@@ -404,6 +408,85 @@ void reapTest() {
     KernelConsole::writeFAccent("reaptest: ", N, " tasks ran and were freed, PASS\n");
 }
 
+constexpr u64 USER_CODE_VIRT = 0x400000;
+constexpr u64 USER_DATA_VIRT = 0x800000;
+
+struct UserProgram {
+    Task* task;
+    u64 dataFrame;
+};
+
+UserProgram spawnUserProgram(const u8* code, u64 len) {
+    auto fail = [](const char* what) { Panic::panic("user program: ", what); };
+
+    AddressSpace* space = new AddressSpace;
+    if (!space->valid()) fail("address space construction failed");
+    u64* pt4 = space->getRootVirtual();
+
+    u64 codeFrame = PhysicalMemory::allocFrame();
+    u64 dataFrame = PhysicalMemory::allocFrame();
+    if (!codeFrame || !dataFrame) fail("out of frames");
+
+    memset(Memory::toVirtual<u8>(codeFrame), 0, PAGE_SIZE);
+    memcpy(Memory::toVirtual<u8>(codeFrame), code, len);
+    memset(Memory::toVirtual<u8>(dataFrame), 0, PAGE_SIZE);
+
+    if (!Paging::map(pt4, USER_CODE_VIRT, codeFrame, Paging::USER_SUPERVISOR)) fail("code map failed");
+    if (!Paging::map(pt4, USER_DATA_VIRT, dataFrame,
+            Paging::USER_SUPERVISOR | Paging::READ_WRITE | Paging::NO_EXECUTE)) fail("data map failed");
+
+    Task* t = Scheduler::spawnUser(space, USER_CODE_VIRT, USER_DATA_VIRT + PAGE_SIZE);
+    if (!t) fail("spawnUser failed");
+    return {t, dataFrame};
+}
+
+void userTest() {
+    auto fail = [](const char* what, u64 v) { Panic::panic("usertest: ", what, " (", Hex{v}, ")"); };
+
+    static constexpr u8 code[] = {
+        0x48, 0xC7, 0xC3, 0x00, 0x00, 0x80, 0x00,
+        0x48, 0x8C, 0xC8,
+        0x48, 0x89, 0x03,
+        0x48, 0x89, 0x63, 0x10,
+        0x48, 0xFF, 0x43, 0x08,
+        0xEB, 0xFA,
+    };
+
+    for (u64 i = 0; i < 4; ++i) Scheduler::yield();
+    u64 framesBefore = PhysicalMemory::getUsedFrames();
+    u64 heapBefore = Heap::getHeapInfo().usedBytes;
+
+    UserProgram p = spawnUserProgram(code, sizeof(code));
+    volatile u64* data = Memory::toVirtual<volatile u64>(p.dataFrame);
+
+    Scheduler::sleep(50);
+    if (Paging::getCurrentRootPhysical() != Paging::getKernelRootPhysical())
+        fail("shell resumed on a user cr3", Paging::getCurrentRootPhysical());
+    if ((data[0] & 0xFFFF) != Selector::USER_CODE) fail("user code saw cs", data[0]);
+    if (data[2] != USER_DATA_VIRT + PAGE_SIZE) fail("user code started with rsp", data[2]);
+
+    u64 count = data[1];
+    if (!count) fail("user loop never ran", count);
+    Scheduler::sleep(50);
+    if (data[1] <= count) fail("user loop not resumed after preemption", data[1]);
+
+    KernelConsole::writeFAccent("usertest: ring 3 with cs ", Hex{data[0] & 0xFFFF},
+        ", ", data[1], " loop iterations\n");
+
+    {
+        InterruptGuard g;
+        p.task->state = Task::State::Finished;
+    }
+    for (u64 i = 0; i < 4; ++i) Scheduler::yield();
+
+    u64 heapAfter = Heap::getHeapInfo().usedBytes;
+    if (heapAfter != heapBefore) fail("heap not freed: usedBytes now", heapAfter);
+    u64 framesAfter = PhysicalMemory::getUsedFrames();
+    if (framesAfter > framesBefore + 3) fail("frames not freed: extra frames", framesAfter - framesBefore);
+
+    respond("usertest: PASS\n");
+}
+
 void test() {
     memTest();
     mapTest();
@@ -413,6 +496,7 @@ void test() {
     switchTest();
     spawnTest();
     reapTest(); // before taskTest: its animating tasks would finish mid-measurement
+    userTest();
     taskTest();
 }
 
@@ -447,6 +531,22 @@ void nxTest() {
     respond("no fault: NX broken (ret ran)\n");
 }
 
+void userHltTest() {
+    static constexpr u8 code[] = {0xF4};
+    respond("expect #GP, error 0, cs 0x23\n");
+    (void)spawnUserProgram(code, sizeof(code));
+    Scheduler::sleep(100);
+    respond("no fault: hlt ran in ring 3\n");
+}
+
+void userKernelReadTest() {
+    static constexpr u8 code[] = {0x48, 0xA1, 0x00, 0x00, 0x00, 0x80, 0xFF, 0xFF, 0xFF, 0xFF};
+    respond("expect #PF, error 0x5, cs 0x23\n");
+    (void)spawnUserProgram(code, sizeof(code));
+    Scheduler::sleep(100);
+    respond("no fault: ring 3 read kernel memory\n");
+}
+
 // --- Command Interface ---
 
 void runCommand(const char *cmd, const char *args, size_t argsLen) {
@@ -472,6 +572,7 @@ void runCommand(const char *cmd, const char *args, size_t argsLen) {
     else if (match("spawntest")) spawnTest();
     else if (match("tasktest")) taskTest();
     else if (match("reaptest")) reapTest();
+    else if (match("usertest")) userTest();
     else if (match("test")) test();
 
     else if (match("pagefault")) pageFault();
@@ -479,6 +580,8 @@ void runCommand(const char *cmd, const char *args, size_t argsLen) {
     else if (match("unmaptest")) unmapTest();
     else if (match("rotest")) roTest();
     else if (match("nxtest")) nxTest();
+    else if (match("userhlt")) userHltTest();
+    else if (match("userkread")) userKernelReadTest();
     else respond(UNKNOWN_COMMAND_MESSAGE);
 }
 

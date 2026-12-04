@@ -56,7 +56,7 @@ bool grow(u64 bytes) {
 } // namespace
 
 void Heap::init() {
-    if (!grow(MIN_GROW)) Panic::panic("Heap: can't create inital heap");
+    if (!grow(MIN_GROW)) Panic::panic("Heap: can't create initial heap");
 }
 
 void* Heap::alloc(u64 size) {
