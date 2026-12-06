@@ -158,7 +158,6 @@ void Tests::stackTest() {
 }
 
 void Tests::addressSpaceTest() {
-    constexpr u64 USER_VIRT = 0x400000;
     auto fail = [](const char* what) { Panic::panic("astest: ", what); };
     u64* kernelPt4 = Paging::getKernelRootVirtual();
     u64 before = PhysicalMemory::getUsedFrames();
@@ -173,9 +172,9 @@ void Tests::addressSpaceTest() {
 
         u64 frame = PhysicalMemory::allocFrame();
         if (!frame) fail("out of frames");
-        if (!Paging::map(pt4, USER_VIRT, frame, Paging::ReadWrite | Paging::NoExecute)) fail("map failed");
-        if (Paging::translate(pt4, USER_VIRT) != frame) fail("not mapped in address space");
-        if (Paging::translate(kernelPt4, USER_VIRT)) fail("user mapping leaked into kernel pt4");
+        if (!Paging::map(pt4, USER_CODE_VIRT, frame, Paging::ReadWrite | Paging::NoExecute)) fail("map failed");
+        if (Paging::translate(pt4, USER_CODE_VIRT) != frame) fail("not mapped in address space");
+        if (Paging::translate(kernelPt4, USER_CODE_VIRT)) fail("user mapping leaked into kernel pt4");
         if (PhysicalMemory::getUsedFrames() - before != 5) fail("expected pt4 + pt3 + pt2 + pt1 + page");
 
         *Memory::toVirtual<volatile u64>(frame) = 0xC0FFEE;
@@ -183,8 +182,8 @@ void Tests::addressSpaceTest() {
         u64 old = Paging::getCurrentRootPhysical();
         Paging::setCurrentRootPhysical(as.getRootPhysical());
         if (Paging::getCurrentRootPhysical() != as.getRootPhysical()) fail("cr3 not switched");
-        u64 seen = *reinterpret_cast<volatile u64*>(USER_VIRT);
-        *reinterpret_cast<volatile u64*>(USER_VIRT) = 0xBEEF;
+        u64 seen = *reinterpret_cast<volatile u64*>(USER_CODE_VIRT);
+        *reinterpret_cast<volatile u64*>(USER_CODE_VIRT) = 0xBEEF;
         info("astest: running on the new address space\n");
         Paging::setCurrentRootPhysical(old);
 

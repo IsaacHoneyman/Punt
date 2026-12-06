@@ -3,7 +3,10 @@
 
 namespace Tests {
 
-extern bool quiet;
+inline constexpr u64 USER_CODE_VIRT = 0x400000;
+inline constexpr u64 USER_DATA_VIRT = 0x800000;
+
+inline bool quiet = false;
 
 template <typename... T>
 void info(const T&... args) {

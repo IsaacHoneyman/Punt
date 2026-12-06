@@ -4,12 +4,6 @@
 #include "lib/string.hpp"
 #include "scheduler/scheduler.hpp"
 
-namespace Tests {
-
-bool quiet = false;
-
-} // namespace Tests
-
 namespace {
 
 using namespace Tests;

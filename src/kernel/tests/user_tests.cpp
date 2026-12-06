@@ -15,9 +15,6 @@
 
 namespace {
 
-constexpr u64 USER_CODE_VIRT = 0x400000;
-constexpr u64 USER_DATA_VIRT = 0x800000;
-
 struct UserProgram {
     Task* task;
     u64 dataFrame;
@@ -39,11 +36,11 @@ UserProgram spawnUserProgram(const u8* code, u64 len) {
     memcpy(Memory::toVirtual<u8>(codeFrame), code, len);
     memset(Memory::toVirtual<u8>(dataFrame), 0, PAGE_SIZE);
 
-    if (!Paging::map(pt4, USER_CODE_VIRT, codeFrame, Paging::UserSupervisor)) fail("code map failed");
-    if (!Paging::map(pt4, USER_DATA_VIRT, dataFrame,
+    if (!Paging::map(pt4, Tests::USER_CODE_VIRT, codeFrame, Paging::UserSupervisor)) fail("code map failed");
+    if (!Paging::map(pt4, Tests::USER_DATA_VIRT, dataFrame,
             Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute)) fail("data map failed");
 
-    Task* t = Scheduler::spawnUser(space, USER_CODE_VIRT, USER_DATA_VIRT + PAGE_SIZE);
+    Task* t = Scheduler::spawnUser(space, Tests::USER_CODE_VIRT, Tests::USER_DATA_VIRT + PAGE_SIZE);
     if (!t) fail("spawnUser failed");
     return {t, dataFrame};
 }
