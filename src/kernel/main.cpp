@@ -13,6 +13,7 @@
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
 #include "scheduler/scheduler.hpp"
+#include "user/system_call.hpp"
 #include <stddef.h>
 
 // --- Limine requests ---
@@ -69,8 +70,9 @@ extern "C" void kmain() {
     Paging::init(limineEaRequest.response, limineMemmapRequest.response);
     Heap::init();
     Scheduler::init();
-
     Paging::sealKernelHalf(); // no more pt4 kernel entries 
+
+    SystemCall::init();
 
     asm volatile("sti");
     

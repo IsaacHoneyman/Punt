@@ -6,6 +6,7 @@
 #include "scheduler/task.hpp"
 #include "cpu/x86.hpp"
 #include "kernel/panic.hpp"
+#include "user/system_call.hpp"
 #include "user/user.hpp"
 
 namespace {
@@ -116,7 +117,10 @@ void Scheduler::yield() {
     next->state = Task::State::Running;
     current = next;
 
-    if (current->space) GlobalDescriptorTable::setUserEntryStack(current->stack.top()); // stack switch to in kernel mode
+    if (current->space) {
+        GlobalDescriptorTable::setUserEntryStack(current->stack.top()); // stack switch to in kernel mode
+        SystemCall::setKernelStack(current->stack.top());
+    }
     u64 toSpace = current->space ? current->space->getRootPhysical() : Paging::getKernelRootPhysical();
     if (toSpace != Paging::getCurrentRootPhysical()) Paging::setCurrentRootPhysical(toSpace);
     switchTo(&prev->rsp, current->rsp);

@@ -21,14 +21,25 @@ inline byte inByte(u16 port) {
     for (;;) asm volatile("cli; hlt");
 }
 
-inline u64 readMsr(u32 msr) {
+// Specific (model specific) registers
+
+namespace MSR {
+
+constexpr u32 EFER =   0xC0000080; // Extended feature enable 
+constexpr u32 STAR =   0xC0000081; // System call target address (only holds CS | SS selectors)
+constexpr u32 LSTAR =  0xC0000082; // Long system call target address
+constexpr u32 SFMASK = 0xC0000084; // System call flags (what to toggle off in RFlAGS going in/out)
+
+inline u64 read(u32 msr) {
     u32 lo, hi;
     asm volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(msr));
     return (u64(hi) << 32) | lo;
 }
 
-inline void writeMsr(u32 msr, u64 value) {
+inline void write(u32 msr, u64 value) {
     asm volatile("wrmsr" :: "c"(msr), "a"(u32(value)), "d"(u32(value >> 32)));
+}
+
 }
 
 struct [[nodiscard]] InterruptGuard {

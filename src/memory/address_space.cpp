@@ -30,7 +30,7 @@ AddressSpace::~AddressSpace() {
         }
 
         for (u16 i = 0; i < first; ++i) {
-            if ((table[i] & Paging::PRESENT)) {
+            if ((table[i] & Paging::Present)) {
                 self(Memory::toVirtual<u64>(table[i] & ADDRESS_MASK), level - 1);
             }
         }

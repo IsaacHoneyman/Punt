@@ -3,25 +3,25 @@
 
 extern "C" {
 
-void* memset(void* dst, int c, size_t n) {
+void* memset(void* dst, int c, usize n) {
     auto* d = static_cast<byte*>(dst);
     const byte cr = static_cast<byte>(c); // only low byte is used
-    for (size_t i = 0; i < n; ++i) {
+    for (usize i = 0; i < n; ++i) {
         d[i] = cr;
     }
     return dst;
 }
 
-void* memcpy(void* dst, const void* src, size_t n) {
+void* memcpy(void* dst, const void* src, usize n) {
     auto* d = static_cast<byte*>(dst);
     auto* s = static_cast<const byte*>(src);
-    for (size_t i = 0; i < n; ++i) {
+    for (usize i = 0; i < n; ++i) {
         d[i] = s[i];
     }
     return dst;
 }
 
-void* memmove(void* dst, const void* src, size_t n) {
+void* memmove(void* dst, const void* src, usize n) {
     // memcpy copies forwards, which is safe when dst is below src
     if (dst < src) {
         memcpy(dst, src, n);
@@ -30,16 +30,16 @@ void* memmove(void* dst, const void* src, size_t n) {
 
     auto* d = static_cast<byte*>(dst);
     auto* s = static_cast<const byte*>(src);
-    for (size_t i = n; i-- > 0;) {
+    for (usize i = n; i-- > 0;) {
         d[i] = s[i];
     }
     return dst;
 }
 
-int memcmp(const void* a, const void* b, size_t n) {
+int memcmp(const void* a, const void* b, usize n) {
     auto* pa = static_cast<const byte*>(a);
     auto* pb = static_cast<const byte*>(b);
-    for (size_t i = 0; i < n; ++i) {
+    for (usize i = 0; i < n; ++i) {
         if (pa[i] != pb[i])
             return pa[i] > pb[i] ? 1 : -1;
     }

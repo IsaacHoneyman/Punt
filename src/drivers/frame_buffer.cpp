@@ -54,9 +54,9 @@ void FrameBuffer::drawChar(char c, u64 x, u64 y, colour fg, colour bg, byte scal
     const Glyph& g = b >= 128 ? MISSING : font.glyphs[b];
     if (x >= width || y >= height) return;
 
-    for (size_t row = 0; row < Glyph::HEIGHT; ++row) {
+    for (usize row = 0; row < Glyph::HEIGHT; ++row) {
         byte bits = g.rows[row];
-        for (size_t col = 0; col < Glyph::WIDTH; ++col) {
+        for (usize col = 0; col < Glyph::WIDTH; ++col) {
             const u64 px = x + col * scale, py = y + row * scale;
             drawRect(px, py, px + scale, py + scale, (bits >> (7 - col)) & 1 ? fg : bg);
         }

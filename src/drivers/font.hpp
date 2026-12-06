@@ -8,13 +8,13 @@ struct Glyph {
 };
 struct Font { Glyph glyphs[128]; };
 
-template<size_t N>
+template<usize N>
 consteval Glyph glyph(const char (&art)[N]) {
     static_assert(N == Glyph::HEIGHT * Glyph::WIDTH + 1, "Glyph must be 8 rows of 8 charcters");
     
     Glyph g{};
-    for (size_t y = 0; y < Glyph::HEIGHT; ++y) {
-        for (size_t x = 0; x < Glyph::WIDTH; ++x) {
+    for (usize y = 0; y < Glyph::HEIGHT; ++y) {
+        for (usize x = 0; x < Glyph::WIDTH; ++x) {
             char ch = art[y * Glyph::WIDTH + x];
             if (ch == '#') g.rows[y] |= 0x80 >> x;
         }

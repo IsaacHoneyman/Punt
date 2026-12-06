@@ -32,7 +32,7 @@ void PhysicalMemory::init(limine_memmap_response *map) {
     };
 
     u64 highest{0}, bitmapPages{0};
-    for (size_t i{0}; i < map->entry_count; ++i) { // debug initial physical memory layout
+    for (usize i{0}; i < map->entry_count; ++i) { // debug initial physical memory layout
         limine_memmap_entry* e = map->entries[i];
         Serial::writeF(Hex{e->base, 16}, " - ", Hex{e->base + e->length, 16}, " ", e->type < 9 ? typeNames[e->type] : "Unknown", "\n");
         if (e->type == LIMINE_MEMMAP_USABLE) highest = max(highest, e->base + e->length);
@@ -43,7 +43,7 @@ void PhysicalMemory::init(limine_memmap_response *map) {
     bitmapPages = (wordCount * BYTE_BITS + FRAME_SIZE - 1) / FRAME_SIZE; // round up
     Serial::writeF("\nFrame Count: ", frameCount, " Word Count: ", wordCount, " Bitmap Pages: ", bitmapPages, "\n");
 
-    for (size_t i{0}; i < map->entry_count; ++i) {
+    for (usize i{0}; i < map->entry_count; ++i) {
         limine_memmap_entry* e = map->entries[i];
         // check for place to put our bitmap, base is to leave low space free for later
         if (e->type == LIMINE_MEMMAP_USABLE && e->base >= 0x100000 && e->length >= bitmapPages * FRAME_SIZE) {
@@ -56,17 +56,17 @@ void PhysicalMemory::init(limine_memmap_response *map) {
     if (bitmapPhys == 0) Panic::panic("No room for frame bitmap");
 
     memset(bitmap, 0xFF, wordCount * BYTE_BITS); // mark all used
-    for (size_t i{0}; i < map->entry_count; ++i) {
+    for (usize i{0}; i < map->entry_count; ++i) {
         limine_memmap_entry* e = map->entries[i];
         if (e->type == LIMINE_MEMMAP_USABLE) {
-            for (size_t f{e->base / FRAME_SIZE}; f < (e->base + e->length) / FRAME_SIZE; ++f) {
+            for (usize f{e->base / FRAME_SIZE}; f < (e->base + e->length) / FRAME_SIZE; ++f) {
                 setFree(f);
                 ++totalFrames;
             }
         }
     }
 
-    for (size_t f{bitmapPhys / FRAME_SIZE}; f < (bitmapPhys / FRAME_SIZE) + bitmapPages; ++f)
+    for (usize f{bitmapPhys / FRAME_SIZE}; f < (bitmapPhys / FRAME_SIZE) + bitmapPages; ++f)
         setUsed(f);
 
     usedFrames = bitmapPages;
@@ -76,7 +76,7 @@ void PhysicalMemory::init(limine_memmap_response *map) {
 // Returns 0 upon failure
 u64 PhysicalMemory::allocFrame() {
     InterruptGuard g; // stops interrupts for the duration of the function
-    for (size_t w{hint}; w < wordCount; ++w) {
+    for (usize w{hint}; w < wordCount; ++w) {
         if (bitmap[w] == ~u64{0}) continue; // no free frame
         u64 bit = __builtin_ctzll(~bitmap[w]); // lowest 1 position
         setUsed(w * WORD_BITS + bit);

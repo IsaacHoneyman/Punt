@@ -13,7 +13,7 @@ namespace {
 bool sealedKernelHalf{false};
 
 u64* traverseTable(u64* table, u16 index, bool create, bool pt4, bool user) {
-    if (!(table[index] & Paging::Flag::PRESENT)) { // table or address not present
+    if (!(table[index] & Paging::Flag::Present)) { // table or address not present
         if (!create) return nullptr;
 
         if (sealedKernelHalf && pt4 && index >= 256) Panic::panic("Paging: attempt to edit locked kernel pt4 | index: ", index);
@@ -21,8 +21,8 @@ u64* traverseTable(u64* table, u16 index, bool create, bool pt4, bool user) {
         u64 frame = PhysicalMemory::allocFrame();
         if (frame == 0) return nullptr;
         memset(Memory::toVirtual<u64>(frame), 0, PAGE_SIZE); // zero out
-        table[index] = frame | Paging::Flag::PRESENT | Paging::Flag::READ_WRITE;
-        if (user) table[index] |= Paging::Flag::USER_SUPERVISOR;
+        table[index] = frame | Paging::Flag::Present | Paging::Flag::ReadWrite;
+        if (user) table[index] |= Paging::Flag::UserSupervisor;
     }
     return Memory::toVirtual<u64>(table[index] & ADDRESS_MASK);
 }
@@ -35,7 +35,7 @@ u64* traverseTable(u64* table, u16 index, bool create, bool pt4, bool user) {
 }
 
 bool isUser(u64 virt) {
-    return (virt >> PT_SHIFTS[0] < 256);
+    return (virt < USER_END);
 }
 
 extern "C" char 
@@ -70,12 +70,12 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
             Panic::panic("Paging: out of memory mapping kernel at ", Hex{start, 16});
     };
 
-    mapSection(requestsStart, requestsEnd, READ_WRITE | NO_EXECUTE);
+    mapSection(requestsStart, requestsEnd, ReadWrite | NoExecute);
     mapSection(textStart, textEnd, 0);
-    mapSection(rodataStart, rodataEnd, NO_EXECUTE);
-    mapSection(dataStart, dataEnd, READ_WRITE | NO_EXECUTE);
+    mapSection(rodataStart, rodataEnd, NoExecute);
+    mapSection(dataStart, dataEnd, ReadWrite | NoExecute);
 
-    for (size_t i = 0; i < map->entry_count; ++i) {
+    for (usize i = 0; i < map->entry_count; ++i) {
         limine_memmap_entry* e = map->entries[i];
         if (e->type != LIMINE_MEMMAP_USABLE && e->type != LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE && 
             e->type != LIMINE_MEMMAP_EXECUTABLE_AND_MODULES && e->type != LIMINE_MEMMAP_FRAMEBUFFER && 
@@ -84,13 +84,12 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
         u64 base = alignDown(e->base);
         u64 size = alignUp(e->base + e->length) - base;
 
-        if (!mapRange(kernelPt4, Memory::hhdmOffset + base, base, size, READ_WRITE | NO_EXECUTE))
+        if (!mapRange(kernelPt4, Memory::hhdmOffset + base, base, size, ReadWrite | NoExecute))
             Panic::panic("Paging: out of memory mapping HHDM at ", Hex{base, 16});
     }
 
-    constexpr u32 EFER = 0xC0000080;
-    u64 efer = readMsr(EFER); // off 63 is reserved
-    if (!(efer & (u64{1} << 11))) writeMsr(EFER, efer | (u64{1} << 11)); // NEX (no-execute enable)
+    u64 efer = MSR::read(MSR::EFER); // off 63 is reserved
+    if (!(efer & (u64{1} << 11))) MSR::write(MSR::EFER, efer | (u64{1} << 11)); // NEX (no-execute enable)
 
     u64 cr0; // make read only pages read-only for ring 0
     asm volatile("mov %0, cr0" : "=r"(cr0));
@@ -124,13 +123,13 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
     InterruptGuard g; // stops interrupts for the duration of the function
     if ((virt | phys) & 0xFFF) Panic::panic("Page map: unaligned ", Hex{virt, 16}, " - ", Hex{phys, 16});
     u64* table = pt4;
-    for (size_t i{0}; i < 3; ++i) {
+    for (usize i{0}; i < 3; ++i) {
         table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, true, i == 0, isUser(virt));
         if (table == nullptr) return false;
     }
     u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
-    if (e & Flag::PRESENT) Panic::panic("Page map: already mapped ", Hex{virt, 16}, " - ", Hex{phys, 16});
-    e = phys | flags | PRESENT; 
+    if (e & Flag::Present) Panic::panic("Page map: already mapped ", Hex{virt, 16}, " - ", Hex{phys, 16});
+    e = phys | flags | Present; 
     return true;
 }
 
@@ -139,12 +138,12 @@ u64 Paging::unmap(u64 *pt4, u64 virt) {
     InterruptGuard g; // stops interrupts for the duration of the function
     if (virt & 0xFFF) Panic::panic("Page unmap: unaligned ", Hex{virt, 16});
     u64* table = pt4;
-    for (size_t i{0}; i < 3; ++i) {
+    for (usize i{0}; i < 3; ++i) {
         table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0, isUser(virt));
         if (table == nullptr) return 0;
     }
     u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
-    if (!(e & Flag::PRESENT)) return 0;
+    if (!(e & Flag::Present)) return 0;
     u64 frame = e & ADDRESS_MASK;
     e = 0; // clear
     asm volatile("invlpg [%0]" :: "r"(virt) : "memory");
@@ -154,12 +153,12 @@ u64 Paging::unmap(u64 *pt4, u64 virt) {
 // returns frame on success, 0 on failure
 u64 Paging::translate(u64 *pt4, u64 virt) {
     u64* table = pt4;
-    for (size_t i{0}; i < 3; ++i) {
+    for (usize i{0}; i < 3; ++i) {
         table = traverseTable(table, (virt >> PT_SHIFTS[i]) & 511, false, i == 0, isUser(virt));
         if (table == nullptr) return 0;
     }
     u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
-    if (!(e & Flag::PRESENT)) return 0;
+    if (!(e & Flag::Present)) return 0;
     return (e & ADDRESS_MASK) | (virt & 0xFFF);
 }
 

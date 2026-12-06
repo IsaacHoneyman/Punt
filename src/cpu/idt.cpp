@@ -2,7 +2,9 @@
 #include "cpu/gdt.hpp"
 #include "drivers/keyboard.hpp"
 #include "drivers/pic.hpp"
+#include "drivers/serial.hpp"
 #include "kernel/panic.hpp"
+#include "scheduler/scheduler.hpp"
 
 namespace {
 
@@ -46,6 +48,12 @@ extern "C" void interruptHandler(InterruptFrame* frame) {
         return;
     }
 
+    if ((frame->cs & 3) == 3) { // in user mode
+        Serial::writeF("Exception ", frame->vector, " from process ", Scheduler::getCurrent()->id, "\n");
+        Panic::dump(*frame);
+        Serial::writeF("Process ", Scheduler::getCurrent()->id, " killed\n");
+        Scheduler::exit();
+    }
 
     if (frame->vector == 3) { // breakpoint: dump to serial and carry on
         Panic::dump(*frame);
@@ -56,7 +64,7 @@ extern "C" void interruptHandler(InterruptFrame* frame) {
 }
 
 void InterruptDescriptorTable::init() {
-    for (size_t i = 0; i < 48; ++i) IDTEntries[i] = IDTEntry(isrStubTable[i], i == 8 ? 1 : 0);
+    for (usize i = 0; i < 48; ++i) IDTEntries[i] = IDTEntry(isrStubTable[i], i == 8 ? 1 : 0);
     IDTRegister idtr{sizeof(IDTEntries) - 1, reinterpret_cast<u64>(&IDTEntries)};
     asm volatile("lidt %0" : : "m"(idtr) : "memory"); // load the idtr
 }

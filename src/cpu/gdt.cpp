@@ -35,7 +35,7 @@ constinit TaskStateSegment tss{};
 void GlobalDescriptorTable::init() {
     GDTRegister gdtr { sizeof(GDTEntries) - 1, reinterpret_cast<u64>(&GDTEntries)};
 
-    size_t limit = sizeof(TaskStateSegment) - 1;
+    usize limit = sizeof(TaskStateSegment) - 1;
     u64 base = reinterpret_cast<u64>(&tss);
 
     tss.iopbOffset = limit + 1;

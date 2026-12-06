@@ -5,12 +5,12 @@
 #include "scheduler/scheduler.hpp"
 
 Task::Task(u64 id, Fn* entry, u64 stackBase) : 
-id{id}, stack{Paging::getKernelRootVirtual(), stackBase, STACK_SIZE, Paging::READ_WRITE | Paging::NO_EXECUTE}, space{} {
+id{id}, stack{Paging::getKernelRootVirtual(), stackBase, STACK_SIZE, Paging::ReadWrite | Paging::NoExecute}, space{} {
     if (!isValid()) return; // nullptr space is okay i.e. root
     u64* sp = reinterpret_cast<u64*>(stack.top());
     *--sp = reinterpret_cast<u64>(&taskTrampoline); // top - 8
     *--sp = reinterpret_cast<u64>(entry); // top - 16, rbx
-    for (size_t i = 0; i < 5; ++i) *--sp = 0; // rbp, r12-15
+    for (usize i = 0; i < 5; ++i) *--sp = 0; // rbp, r12-15
     rsp = reinterpret_cast<u64>(sp); // top - 56
 }
 

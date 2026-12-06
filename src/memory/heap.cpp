@@ -30,11 +30,11 @@ bool grow(u64 bytes) {
     bytes = max(alignUp(bytes), MIN_GROW);
     u64 start{heapEnd};
     bool complete{true};
-    for (size_t f = 0; f < bytes / PAGE_SIZE; ++f) {
+    for (usize f = 0; f < bytes / PAGE_SIZE; ++f) {
         if (heapEnd + PAGE_SIZE > HEAP_END) { complete = false; break; }
         u64 frame = PhysicalMemory::allocFrame();
         if (frame == 0) { complete = false; break; } // out of RAM
-        if (!Paging::map(Paging::getKernelRootVirtual(), heapEnd, frame, Paging::READ_WRITE | Paging::NO_EXECUTE)) {
+        if (!Paging::map(Paging::getKernelRootVirtual(), heapEnd, frame, Paging::ReadWrite | Paging::NoExecute)) {
             PhysicalMemory::freeFrame(frame);
             complete = false; // out of RAM for page tables
             break;
@@ -109,14 +109,14 @@ Heap::Stats Heap::getHeapInfo() {
     return s;
 }
 
-void* operator new(size_t n) { 
+void* operator new(usize n) { 
     void* p = Heap::alloc(n); 
     if (!p) Panic::panic("New: out of memory"); 
     return p; 
 }
 
-void* operator new[](size_t n) { return operator new(n); }
+void* operator new[](usize n) { return operator new(n); }
 void operator delete(void* p) noexcept           { Heap::free(p); }
 void operator delete[](void* p) noexcept         { Heap::free(p); }
-void operator delete(void* p, size_t) noexcept   { Heap::free(p); }  
-void operator delete[](void* p, size_t) noexcept { Heap::free(p); }
+void operator delete(void* p, usize) noexcept   { Heap::free(p); }  
+void operator delete[](void* p, usize) noexcept { Heap::free(p); }

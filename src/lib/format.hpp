@@ -35,6 +35,10 @@ void to(Put put, const T&... args) {
         else if constexpr (__is_same(U, char)) put(v);
         else if constexpr (__is_same(U, bool)) Format::str(put, v ? "true" : "false");
         else if constexpr (__is_convertible(U, const char*)) Format::str(put, v);
+        else if constexpr (__is_signed(U)) {
+            if (v < 0) put('-');
+            Format::digit(put, v < 0 ? u64{0} - u64(v) : u64(v), 10, 0); // via u64 so INT64_MIN doesn't overflow
+        }
         else Format::digit(put, v, 10, 0);
     };
 

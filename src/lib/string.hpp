@@ -3,8 +3,8 @@
 
 namespace String {
 
-constexpr size_t len(const char* s) {
-    size_t len{0};
+constexpr usize len(const char* s) {
+    usize len{0};
     for (; *s; ++s) ++len;
     return len;
 }

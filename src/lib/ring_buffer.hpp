@@ -2,7 +2,7 @@
 #include "lib/types.hpp"
 
 // Power of 2 buffer, safe with interrupts for single consumer single producer
-template<typename T, size_t N> requires (N != 0 && (N & (N - 1)) == 0)
+template<typename T, usize N> requires (N != 0 && (N & (N - 1)) == 0)
 class RingBuffer {
     T buffer[N];
     volatile u64 head{0}, tail{0};
