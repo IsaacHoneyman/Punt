@@ -1,5 +1,5 @@
 #include "memory/paging.hpp"
-#include "boot/limine.h"
+#include "boot/limine/limine.h"
 #include "cpu/x86.hpp"
 #include "drivers/serial.hpp"
 #include "kernel/panic.hpp"

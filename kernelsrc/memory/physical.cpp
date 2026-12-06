@@ -1,7 +1,7 @@
 #include "memory/physical.hpp"
 #include "cpu/x86.hpp"
 #include "drivers/serial.hpp"
-#include "boot/limine.h"
+#include "boot/limine/limine.h"
 #include "kernel/panic.hpp"
 #include "lib/format.hpp"
 #include "lib/util.hpp"

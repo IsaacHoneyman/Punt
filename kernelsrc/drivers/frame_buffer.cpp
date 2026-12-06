@@ -1,6 +1,6 @@
 #include "drivers/frame_buffer.hpp"
 #include "drivers/font.hpp"
-#include "boot/limine.h"
+#include "boot/limine/limine.h"
 #include "drivers/serial.hpp"
 #include "kernel/panic.hpp"
 #include "lib/types.hpp"

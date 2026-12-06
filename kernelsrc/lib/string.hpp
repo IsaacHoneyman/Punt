@@ -28,6 +28,17 @@ constexpr char* skipChar(char* s, char c = ' ') {
     return const_cast<char*>(skipChar(static_cast<const char *>(s), c));
 }
 
+constexpr const char* findFirst(const char* s, char c = ' ') {
+    while (*s && *s != c) ++s;
+    return s;
+}
+
+constexpr const char* afterLast(const char* s, char c = '/') {
+    const char* result = s;
+    while (*(s = findFirst(s, c))) result = ++s;
+    return result;                       
+}
+
 constexpr char* split(char* s, char c = ' ') {
     while (*s) {
         if (*s == c) {

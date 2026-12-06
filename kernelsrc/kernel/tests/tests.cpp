@@ -57,7 +57,15 @@ constexpr Test TESTS[] = {
     {"keys", Kind::Tool, logKeys, "logs key presses until escape is pressed"},
 };
 
+constexpr usize PASS_COUNT = []{
+    usize n = 0;
+    for (const Test& t : TESTS)
+        if (t.kind == Kind::Pass) ++n;
+    return n;
+}();
+
 void runAll() {
+    KernelConsole::writeFAccent("running ", PASS_COUNT, " tests\n");
     u64 passed = 0;
     quiet = true;
     for (const Test& t : TESTS) {

@@ -12,4 +12,4 @@
 -mgeneral-regs-only
 -mcmodel=kernel
 -masm=intel
--Isrc
+-Ikernelsrc

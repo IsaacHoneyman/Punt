@@ -1,6 +1,7 @@
+#include "boot/module.hpp"
 #include "cpu/idt.hpp"
 #include "drivers/frame_buffer.hpp"
-#include "boot/limine.h"
+#include "boot/limine/limine.h"
 #include "kernel/console/kernel_console.hpp"
 #include "kernel/console/shell.hpp"
 #include "drivers/pic.hpp"
@@ -41,6 +42,10 @@ static volatile limine_hhdm_request limineHhdmRequest = { // higher half direct 
 static volatile limine_executable_address_request limineEaRequest = {
     .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID, .revision = 0, .response = nullptr };
 
+[[gnu::used, gnu::section(".limine_requests")]]
+static volatile limine_module_request limineModuleRequest = {
+    .id = LIMINE_MODULE_REQUEST_ID, .revision = 0, .response = nullptr,
+    .internal_module_count = 0, .internal_modules = nullptr };
 
 [[gnu::used, gnu::section(".limine_requests_end")]]
 static volatile u64 limineRequestsEnd[] = LIMINE_REQUESTS_END_MARKER;
@@ -73,6 +78,7 @@ extern "C" void kmain() {
     Paging::sealKernelHalf(); // no more pt4 kernel entries 
 
     SystemCall::init();
+    Module::init(limineModuleRequest.response);
 
     asm volatile("sti");
     
