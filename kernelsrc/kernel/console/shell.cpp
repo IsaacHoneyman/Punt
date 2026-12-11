@@ -1,26 +1,33 @@
 #include "kernel/console/shell.hpp"
+#include "boot/limine/limine.h"
+#include "boot/module.hpp"
 #include "cpu/x86.hpp"
 #include "drivers/pic.hpp"
 #include "kernel/console/kernel_console.hpp"
 #include "kernel/tests/tests.hpp"
 #include "lib/string.hpp"
+#include "memory/address_space.hpp"
 #include "memory/heap.hpp"
+#include "memory/memory_layout.hpp"
 #include "memory/physical.hpp"
 #include "scheduler/scheduler.hpp"
+#include "user/elf.hpp"
 
 namespace {
 
 constexpr char HELP_MESSAGE[] = 
-    "help       display this command menu\n"
-    "testhelp   display list of test commands\n"
-    "echo <arg> print <arg> to the console\n"
-    "clear      clear the screen and reset the cursor\n"
-    "mem        physical memory information\n"
-    "heap       heap information\n"
-    "sched      scheduler information\n"
-    "uptime     current uptime\n"
-    "sleep <ms> sleep for given milliseconds\n"
-    "reboot     restart the CPU, (kills a VM)\n";
+    "help          display this command menu\n"
+    "testhelp      display list of test commands\n"
+    "echo <arg>    print <arg> to the console\n"
+    "clear         clear the screen and reset the cursor\n"
+    "mem           physical memory information\n"
+    "heap          heap information\n"
+    "sched         scheduler information\n"
+    "uptime        current uptime\n"
+    "sleep <ms>    sleep for given milliseconds\n"
+    "reboot        restart the CPU, (kills a VM)\n"
+    "run <program> loads and executes a user program\n"
+    "ls            list the programs that can be run\n";
 
 constexpr char UNKNOWN_COMMAND_MESSAGE[] = "Unknown command: type help | testhelp for list of commands";
 
@@ -67,6 +74,30 @@ void reboot() {
     halt();
 }
 
+void listPrograms() {
+    usize shown{0};
+    for (usize i{0}; i < Module::count(); ++i) {
+        const limine_file* m = Module::get(i);
+        if (!m || !Elf::valid(static_cast<const u8*>(m->address), m->size)) continue;
+        KernelConsole::writeFAccent(String::afterLast(m->path), "  ", m->size, " bytes\n");
+        ++shown;
+    }
+    if (!shown) respond("No programs\n");
+}
+
+void run(const char* args, usize argsLen) {
+    if (argsLen == 0) { respond("Usage: run <program>\n"); return; }
+    const limine_file* file = Module::find(args);
+    if (!file) { KernelConsole::writeFAccent("No program called '", args, "'\n"); return; }
+    AddressSpace* space = new AddressSpace;
+    if (!space->valid()) { delete space; respond("No memory for address space\n"); return; }
+    u64 entry = Elf::load(static_cast<const u8*>(file->address), file->size, *space);
+    if (!entry) { delete space; respond("Process load failed\n"); return; }
+    Task* t = Scheduler::spawnUser(space, entry, USER_STACK_TOP);
+    if (!t) respond("Spawn failed\n");
+    else KernelConsole::writeFAccent("Spawned task ", t->id, "\n");
+}
+
 // --- Command Interface ---
 
 void runCommand(const char *cmd, const char *args, usize argsLen) {
@@ -80,6 +111,8 @@ void runCommand(const char *cmd, const char *args, usize argsLen) {
     else if (match("uptime")) displayUptime();
     else if (matchAllowArgs("sleep")) sleep(args);
     else if (match("reboot")) reboot();
+    else if (matchAllowArgs("run")) run(args, argsLen);
+    else if (match("ls")) listPrograms();
     else if (!Tests::run(cmd, argsLen)) respond(UNKNOWN_COMMAND_MESSAGE);
 }
 

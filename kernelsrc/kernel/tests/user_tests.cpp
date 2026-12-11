@@ -1,3 +1,5 @@
+#include "boot/limine/limine.h"
+#include "boot/module.hpp"
 #include "cpu/gdt.hpp"
 #include "cpu/x86.hpp"
 #include "kernel/panic.hpp"
@@ -11,6 +13,7 @@
 #include "memory/physical.hpp"
 #include "scheduler/scheduler.hpp"
 #include "scheduler/task.hpp"
+#include "user/elf.hpp"
 #include "user/system_call.hpp"
 
 namespace {
@@ -28,17 +31,11 @@ UserProgram spawnUserProgram(const u8* code, u64 len) {
     if (!space->valid()) fail("address space construction failed");
     u64* pt4 = space->getRootVirtual();
 
-    u64 codeFrame = PhysicalMemory::allocFrame();
-    u64 dataFrame = PhysicalMemory::allocFrame();
-    if (!codeFrame || !dataFrame) fail("out of frames");
-
-    memset(Memory::toVirtual<u8>(codeFrame), 0, PAGE_SIZE);
+    u64 codeFrame = Paging::mapNew(pt4, Tests::USER_CODE_VIRT, Paging::UserSupervisor);
+    if (!codeFrame) fail("code map failed");
+    u64 dataFrame = Paging::mapNew(pt4, Tests::USER_DATA_VIRT, Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute);
+    if (!dataFrame) fail("data map failed");
     memcpy(Memory::toVirtual<u8>(codeFrame), code, len);
-    memset(Memory::toVirtual<u8>(dataFrame), 0, PAGE_SIZE);
-
-    if (!Paging::map(pt4, Tests::USER_CODE_VIRT, codeFrame, Paging::UserSupervisor)) fail("code map failed");
-    if (!Paging::map(pt4, Tests::USER_DATA_VIRT, dataFrame,
-            Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute)) fail("data map failed");
 
     Task* t = Scheduler::spawnUser(space, Tests::USER_CODE_VIRT, Tests::USER_DATA_VIRT + PAGE_SIZE);
     if (!t) fail("spawnUser failed");
@@ -221,4 +218,176 @@ void Tests::userFaultTest() {
     checkReaped("userfault", before);
 
     info("userfault: #GP and #PF from ring 3 killed their tasks, shell alive, PASS\n");
+}
+
+namespace {
+
+constexpr u32 SEGMENT_LOAD = 1;
+constexpr u32 SEGMENT_INTERPRETER = 3;
+constexpr u32 SEGMENT_EXECUTE = 1;
+constexpr u32 SEGMENT_WRITE = 2;
+
+u64 leafEntry(u64* pt4, u64 virt) {
+    u64* table = pt4;
+    for (usize i{0}; i < 3; ++i) {
+        u64 e = table[(virt >> PT_SHIFTS[i]) & 511];
+        if (!(e & Paging::Present)) return 0;
+        table = Memory::toVirtual<u64>(e & ADDRESS_MASK);
+    }
+    return table[(virt >> PT_SHIFTS[3]) & 511];
+}
+
+const limine_file* helloModule(const char* test) {
+    const limine_file* f = Module::find("hello.elf");
+    if (!f) Panic::panic(test, ": hello.elf module missing");
+    return f;
+}
+
+} // namespace
+
+void Tests::elfLoadTest() {
+    auto fail = [](const char* what, u64 v) { Panic::panic("elftest: ", what, " (", Hex{v}, ")"); };
+
+    const limine_file* f = helloModule("elftest");
+    const u8* data = static_cast<const u8*>(f->address);
+    auto h = reinterpret_cast<const Elf::Header*>(data);
+    auto ph = reinterpret_cast<const Elf::ProgramHeader*>(data + h->progHeaderOffset);
+    u64 segments{0}, pages{0};
+
+    Snapshot before = takeSnapshot();
+    {
+        AddressSpace space;
+        if (!space.valid()) fail("address space construction failed", 0);
+        u64* pt4 = space.getRootVirtual();
+
+        u64 entry = Elf::load(data, f->size, space);
+        if (entry != h->entry) fail("load returned wrong entry", entry);
+
+        for (u64 i{0}; i < h->progHeaderNum; ++i) {
+            const Elf::ProgramHeader& p = ph[i];
+            if (p.type != SEGMENT_LOAD) continue;
+            ++segments;
+            bool write = p.flags & SEGMENT_WRITE, execute = p.flags & SEGMENT_EXECUTE;
+
+            for (u64 page{alignDown(p.addressVirt)}; page < alignUp(p.addressVirt + p.memSize); page += PAGE_SIZE, ++pages) {
+                u64 e = leafEntry(pt4, page);
+                if (!(e & Paging::Present)) fail("segment page not mapped", page);
+                if (!(e & Paging::UserSupervisor)) fail("segment page not user", page);
+                if (static_cast<bool>(e & Paging::ReadWrite) != write) fail("segment page write flag wrong", page);
+                if (static_cast<bool>(e & Paging::NoExecute) == execute) fail("segment page execute flag wrong", page);
+            }
+
+            for (u64 j{0}; j < p.memSize; ++j) {
+                u8 expected = j < p.fileSize ? data[p.offset + j] : 0;
+                u8 actual = *Memory::toVirtual<u8>(Paging::translate(pt4, p.addressVirt + j));
+                if (actual != expected) fail("segment byte differs from file at", p.addressVirt + j);
+            }
+        }
+        if (!segments) fail("no load segments in hello.elf", 0);
+
+        for (u64 page{USER_STACK_BOTTOM}; page < USER_STACK_TOP; page += PAGE_SIZE) {
+            u64 e = leafEntry(pt4, page);
+            if (!(e & Paging::Present)) fail("stack page not mapped", page);
+            if (!(e & Paging::UserSupervisor) || !(e & Paging::ReadWrite) || !(e & Paging::NoExecute))
+                fail("stack page flags wrong", e);
+        }
+        if (leafEntry(pt4, USER_STACK_TOP) & Paging::Present) fail("page above the stack mapped", USER_STACK_TOP);
+        if (leafEntry(pt4, USER_STACK_BOTTOM - PAGE_SIZE) & Paging::Present) fail("guard below the stack mapped", USER_STACK_BOTTOM - PAGE_SIZE);
+        if (leafEntry(pt4, 0) & Paging::Present) fail("page 0 mapped", 0);
+        if (Paging::translate(Paging::getKernelRootVirtual(), h->entry)) fail("program mapped into the kernel pt4", h->entry);
+    }
+    checkReaped("elftest", before);
+
+    info("elftest: ", segments, " segments (", pages, " pages) + stack, flags, bytes and guards correct, PASS\n");
+}
+
+void Tests::elfRejectTest() {
+    auto fail = [](const char* what, u64 v) { Panic::panic("elfbad: ", what, " (", v, ")"); };
+
+    const limine_file* f = helloModule("elfbad");
+    u64 size = f->size;
+    u8* copy = static_cast<u8*>(Heap::alloc(size));
+    if (!copy) fail("no heap for the copy", size);
+    memcpy(copy, f->address, size);
+    auto h = reinterpret_cast<Elf::Header*>(copy);
+    auto ph = reinterpret_cast<Elf::ProgramHeader*>(copy + h->progHeaderOffset);
+
+    u64 code{~u64{0}}, other{~u64{0}};
+    for (u64 i{0}; i < h->progHeaderNum; ++i) {
+        if (ph[i].type != SEGMENT_LOAD) continue;
+        if (ph[i].flags & SEGMENT_EXECUTE) { if (code == ~u64{0}) code = i; }
+        else if (other == ~u64{0}) other = i;
+    }
+    if (code == ~u64{0} || other == ~u64{0}) fail("hello.elf needs a code and a non-executable segment", h->progHeaderNum);
+
+    Snapshot before = takeSnapshot();
+    {
+        AddressSpace space;
+        if (!Elf::load(copy, size, space)) fail("unmodified copy rejected", 0);
+    }
+
+    u64 rejected{0};
+    auto expectReject = [&](const char* what, auto corrupt, u64 len) {
+        memcpy(copy, f->address, size);
+        corrupt();
+        AddressSpace space;
+        if (Elf::valid(copy, len)) fail(what, rejected);
+        if (Elf::load(copy, len, space)) fail(what, rejected);
+        ++rejected;
+    };
+
+    expectReject("truncated header accepted", []{}, sizeof(Elf::Header) - 1);
+    expectReject("bad magic accepted", [&]{ copy[1] = 'X'; }, size);
+    expectReject("32-bit class accepted", [&]{ copy[4] = 1; }, size);
+    expectReject("big endian accepted", [&]{ copy[5] = 2; }, size);
+    expectReject("bad identity version accepted", [&]{ copy[6] = 0; }, size);
+    expectReject("linux os abi accepted", [&]{ copy[7] = 3; }, size);
+    expectReject("relocatable accepted", [&]{ h->type = 1; }, size);
+    expectReject("shared object accepted", [&]{ h->type = 3; }, size);
+    expectReject("aarch64 machine accepted", [&]{ h->machine = 0xB7; }, size);
+    expectReject("bad header version accepted", [&]{ h->version = 0; }, size);
+    expectReject("wrong program header size accepted", [&]{ h->progHeaderSize = 32; }, size);
+    expectReject("no program headers accepted", [&]{ h->progHeaderNum = 0; }, size);
+    expectReject("misaligned program headers accepted", [&]{ h->progHeaderOffset += 1; }, size);
+    expectReject("program headers past end accepted", [&]{ h->progHeaderOffset = ~u64{7}; }, size);
+    expectReject("program header table overrun accepted", [&]{ h->progHeaderNum = 0xFFFF; }, size);
+    expectReject("interpreter segment accepted", [&]{ ph[other].type = SEGMENT_INTERPRETER; }, size);
+    expectReject("empty segment accepted", [&]{ ph[other].memSize = 0; ph[other].fileSize = 0; }, size);
+    expectReject("file size over mem size accepted", [&]{ ph[other].fileSize = ph[other].memSize + 1; }, size);
+    expectReject("segment data past end accepted", [&]{ ph[other].offset = size - 1; }, size);
+    expectReject("wrapping segment offset accepted", [&]{ ph[other].offset = ~u64{0}; }, size);
+    expectReject("segment in page 0 accepted", [&]{ ph[other].addressVirt = 0x10; }, size);
+    expectReject("kernel half segment accepted", [&]{ ph[other].addressVirt = KERNEL_START; }, size);
+    expectReject("wrapping segment address accepted", [&]{ ph[other].addressVirt = ~u64{0} - 0x10; }, size);
+    expectReject("segment over the stack accepted", [&]{ ph[other].addressVirt = USER_STACK_BOTTOM - 8; }, size);
+    expectReject("overlapping segments accepted", [&]{ ph[other].addressVirt = ph[code].addressVirt + 8; }, size);
+    expectReject("entry in data accepted", [&]{ h->entry = ph[other].addressVirt; }, size);
+    expectReject("entry in page 0 accepted", [&]{ h->entry = 0x10; }, size);
+    expectReject("entry past code accepted", [&]{ h->entry = ph[code].addressVirt + ph[code].memSize; }, size);
+    expectReject("file cut before segment data accepted", []{}, ph[code].offset + 1);
+
+    checkReaped("elfbad", before);
+    Heap::free(copy);
+
+    info("elfbad: ", rejected, " corrupted files rejected, nothing leaked, PASS\n");
+}
+
+void Tests::elfRunTest() {
+    auto fail = [](const char* what) { Panic::panic("elfrun: ", what); };
+
+    const limine_file* f = helloModule("elfrun");
+    respond(quiet ? "elfrun: \"Hello from userland!\" below is its output\n" : "elfrun: expect \"Hello from userland!\" on the next line\n");
+
+    Snapshot before = takeSnapshot();
+    AddressSpace* space = new AddressSpace;
+    if (!space->valid()) fail("address space construction failed");
+    u64 entry = Elf::load(static_cast<const u8*>(f->address), f->size, *space);
+    if (!entry) fail("load failed");
+    if (!Scheduler::spawnUser(space, entry, USER_STACK_TOP)) fail("spawnUser failed");
+
+    Scheduler::sleep(50);
+    checkKernelCr3("elfrun");
+    checkReaped("elfrun", before);
+
+    info("elfrun: hello.elf loaded, ran, exited and was reaped, PASS\n");
 }

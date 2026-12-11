@@ -10,9 +10,7 @@ Stack::Stack(u64* rootVirtual, u64 base, u64 size, u64 flags) {
 
     bool success{true};
     for (u64 i = base; i < base + size; i += PAGE_SIZE) {
-        u64 frame = PhysicalMemory::allocFrame();
-        if (frame == 0) { success = false; break; }
-        if (!Paging::map(rootVirtual, i, frame, flags)) { success = false; PhysicalMemory::freeFrame(frame); break; }
+        if (!Paging::mapNew(rootVirtual, i, flags)) { success = false; break; }
     }
 
     if (!success) {

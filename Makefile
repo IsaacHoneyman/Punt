@@ -26,7 +26,7 @@ USER_OBJS    := $(USER_SRCS:usersrc/%=build/usersrc/%.o)
 USER_ELFS    := $(USER_PROGS:%=build/usersrc/%.elf)
 
 # Fullscreen, with the framebuffer scaled to fill the screen (Ctrl+Alt+F toggles fullscreen)
-QEMU := qemu-system-x86_64 -M q35 -m 256M -cdrom $(ISO) -serial stdio -no-reboot \
+QEMU := qemu-system-x86_64 -M q35 -m 256m -cdrom $(ISO) -serial stdio -no-reboot \
         -display gtk,zoom-to-fit=on,full-screen=on
 
 .PHONY: all run debug clean help

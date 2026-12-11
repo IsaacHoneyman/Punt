@@ -133,6 +133,17 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
     return true;
 }
 
+[[nodiscard]] u64 Paging::mapNew(u64 *pt4, u64 virt, u64 flags) {
+    u64 frame = PhysicalMemory::allocFrame();
+    if (frame == 0) return 0;
+    memset(Memory::toVirtual(frame), 0, FRAME_SIZE);
+    if (!Paging::map(pt4, virt, frame, flags)) {
+        PhysicalMemory::freeFrame(frame);
+        return 0;
+    }
+    return frame;
+}
+
 // Returns frame on success, 0 on failure
 u64 Paging::unmap(u64 *pt4, u64 virt) {
     InterruptGuard g; // stops interrupts for the duration of the function

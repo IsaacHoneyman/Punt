@@ -35,7 +35,7 @@ struct Test {
 
 constexpr Test TESTS[] = {
     {"memtest", Kind::Pass, memTest, "allocates every frame then frees them all"},
-    {"maptest", Kind::Pass, mapTest, "maps a frame at TEST_VIRT, writes 0xC0FFEE, reads it via the HHDM"},
+    {"maptest", Kind::Pass, mapTest, "map at TEST_VIRT read back via the HHDM, then mapNew gives a zeroed page"},
     {"heaptest", Kind::Pass, heapTest, "mixed allocations, alignment, out of order frees, merging, new/delete"},
     {"stacktest", Kind::Pass, stackTest, "Stack maps its pages, guard below stays unmapped, frames come back"},
     {"astest", Kind::Pass, addressSpaceTest, "new address space: kernel half copied, user half empty, cr3 switch"},
@@ -47,6 +47,9 @@ constexpr Test TESTS[] = {
     {"sysmisc", Kind::Pass, systemCallMiscTest, "sleep, yield and getId syscalls return correctly"},
     {"syswrite", Kind::Pass, systemCallWriteTest, "write syscall prints and rejects bad fd / pointers"},
     {"userfault", Kind::Pass, userFaultTest, "faults in ring 3 kill the task, not the kernel"},
+    {"elftest", Kind::Pass, elfLoadTest, "loads hello.elf: segment flags and bytes, stack, guard pages, frames back"},
+    {"elfbad", Kind::Pass, elfRejectTest, "corrupted copies of hello.elf (header, segments, entry) are all rejected"},
+    {"elfrun", Kind::Pass, elfRunTest, "hello.elf runs in ring 3, prints, exits and is reaped"},
     {"tasktest", Kind::Watch, taskTest, "two tasks animate at the bottom while the shell runs"},
     {"pagefault", Kind::Fault, pageFault, "intentional page fault (panics)"},
     {"mempanic", Kind::Fault, memPanic, "performs a double free (panics)"},

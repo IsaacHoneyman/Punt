@@ -60,6 +60,20 @@ void Tests::mapTest() {
     info("frame ", Hex{frame, 16}, " translate ", Hex{translated, 16}, " read back ", Hex{back}, ", PASS\n");
 
     PhysicalMemory::freeFrame(Paging::unmap(pt4, TEST_VIRT));
+
+    u64 dirty = PhysicalMemory::allocFrame();
+    if (!dirty) Panic::panic("maptest: out of frames");
+    memset(Memory::toVirtual<u8>(dirty), 0xAB, PAGE_SIZE);
+    PhysicalMemory::freeFrame(dirty);
+
+    u64 fresh = Paging::mapNew(pt4, TEST_VIRT, Paging::ReadWrite | Paging::NoExecute);
+    if (!fresh) Panic::panic("maptest: mapNew failed");
+    if (Paging::translate(pt4, TEST_VIRT) != fresh) Panic::panic("maptest: mapNew mapped ", Hex{Paging::translate(pt4, TEST_VIRT), 16}, ", returned ", Hex{fresh, 16});
+    for (u64 i{0}; i < PAGE_SIZE / 8; ++i)
+        if (reinterpret_cast<volatile u64*>(TEST_VIRT)[i]) Panic::panic("maptest: mapNew page not zeroed at ", i * 8, fresh == dirty ? " (reused dirty frame)" : "");
+    info("mapNew frame ", Hex{fresh, 16}, fresh == dirty ? " (reused dirty frame)" : "", " zeroed, PASS\n");
+
+    PhysicalMemory::freeFrame(Paging::unmap(pt4, TEST_VIRT));
 }
 
 void Tests::heapTest() {

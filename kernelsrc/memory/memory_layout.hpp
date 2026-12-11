@@ -15,6 +15,10 @@ inline constexpr u64 STACK_START = 0xFFFFF00000000000; // pt4 index 480
 inline constexpr u64 KERNEL_START = 0xFFFFFFFF80000000; // pt4 index 511
 inline constexpr u64 USER_END = 0x0000800000000000; // pt4 index 256 (exclusive)
 
+inline constexpr u64 USER_STACK_TOP = USER_END - PAGE_SIZE;
+inline constexpr u64 USER_STACK_SIZE = 16 * KIBI_BYTES;
+inline constexpr u64 USER_STACK_BOTTOM = USER_STACK_TOP - USER_STACK_SIZE;
+
 inline constexpr u64 STACK_SLOT = 64 * KIBI_BYTES;
 inline constexpr u64 STACK_SIZE = 16 * KIBI_BYTES;
 

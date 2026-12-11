@@ -18,6 +18,7 @@ enum Flag : u64 {
 
 void init(limine_executable_address_response* ea, limine_memmap_response* map);
 [[nodiscard]] bool map(u64* pt4, u64 virt, u64 phys, u64 flags);
+[[nodiscard]] u64 mapNew(u64* pt4, u64 virt, u64 flags); // maps while creating a new frame
 u64 unmap(u64* pt4, u64 virt);
 u64 translate(u64* pt4, u64 virt);
 

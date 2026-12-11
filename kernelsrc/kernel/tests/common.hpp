@@ -37,5 +37,8 @@ void systemCallTest();
 void systemCallMiscTest();
 void systemCallWriteTest();
 void userFaultTest();
+void elfLoadTest();
+void elfRejectTest();
+void elfRunTest();
 
 } // namespace Tests

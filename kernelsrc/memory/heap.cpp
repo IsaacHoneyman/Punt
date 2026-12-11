@@ -3,7 +3,6 @@
 #include "lib/util.hpp"
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
-#include "memory/physical.hpp"
 #include "cpu/x86.hpp"
 
 namespace {
@@ -32,11 +31,8 @@ bool grow(u64 bytes) {
     bool complete{true};
     for (usize f = 0; f < bytes / PAGE_SIZE; ++f) {
         if (heapEnd + PAGE_SIZE > HEAP_END) { complete = false; break; }
-        u64 frame = PhysicalMemory::allocFrame();
-        if (frame == 0) { complete = false; break; } // out of RAM
-        if (!Paging::map(Paging::getKernelRootVirtual(), heapEnd, frame, Paging::ReadWrite | Paging::NoExecute)) {
-            PhysicalMemory::freeFrame(frame);
-            complete = false; // out of RAM for page tables
+        if (!Paging::mapNew(Paging::getKernelRootVirtual(), heapEnd, Paging::ReadWrite | Paging::NoExecute)) {
+            complete = false; // out of RAM (for the frame or a page table)
             break;
         }
         heapEnd += PAGE_SIZE;
