@@ -307,6 +307,17 @@ u64 leafEntry(u64* pt4, u64 virt) {
     return table[(virt >> PT_SHIFTS[3]) & 511];
 }
 
+// Programs from the initrd run as long as they like (hello sleeps), so wait for the task count to drop
+// back rather than sleeping a fixed time. False if it hasn't after timeoutMs.
+bool waitForExit(u64 taskCount, u64 timeoutMs) {
+    for (u64 waited{0}; waited < timeoutMs; waited += 10) {
+        for (u64 i = 0; i < 4; ++i) Scheduler::yield(); // reaping happens inside yield
+        if (Scheduler::getSchedulerInfo().taskCount <= taskCount) return true;
+        Scheduler::sleep(10);
+    }
+    return false;
+}
+
 const Initrd::File* helloFile(const char* test) {
     const Initrd::File* f = Initrd::find("hello.elf");
     if (!f) Panic::panic(test, ": hello.elf missing from the initrd");
@@ -446,7 +457,7 @@ void Tests::elfRunTest() {
     auto fail = [](const char* what) { Panic::panic("elfrun: ", what); };
 
     const Initrd::File* f = helloFile("elfrun");
-    respond(quiet ? "elfrun: \"Hello from userland!\" below is its output\n" : "elfrun: expect \"Hello from userland!\" on the next line\n");
+    respond("elfrun: hello.elf's output is below\n");
 
     Snapshot before = takeSnapshot();
     AddressSpace* space = new AddressSpace;
@@ -455,9 +466,115 @@ void Tests::elfRunTest() {
     if (!entry) fail("load failed");
     if (!Scheduler::spawnUser(space, entry, USER_STACK_TOP)) fail("spawnUser failed");
 
-    Scheduler::sleep(50);
+    if (!waitForExit(before.tasks, 5000)) fail("hello.elf still running after 5 s");
     checkKernelCr3("elfrun");
     checkReaped("elfrun", before);
 
     info("elfrun: hello.elf loaded, ran, exited and was reaped, PASS\n");
+}
+
+void Tests::growHeapTest() {
+    auto fail = [](const char* what, u64 v) { Panic::panic("growheap: ", what, " (", Hex{v}, ")"); };
+    constexpr u64 HEAP_FLAGS = Paging::Present | Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute;
+    constexpr u64 LIMIT = USER_STACK_BOTTOM - PAGE_SIZE;
+
+    Snapshot before = takeSnapshot();
+    {
+        AddressSpace bare; // never loaded, so it has no heap
+        if (!bare.valid()) fail("address space construction failed", 0);
+        if (bare.growHeap(0) != PuntNoMemory) fail("heapless space answered growHeap(0)", 0);
+        if (bare.growHeap(PAGE_SIZE) != PuntNoMemory) fail("heapless space grew", 0);
+    }
+    {
+        const Initrd::File* f = helloFile("growheap");
+        auto h = reinterpret_cast<const Elf::Header*>(f->data);
+        auto ph = reinterpret_cast<const Elf::ProgramHeader*>(f->data + h->progHeaderOffset);
+        u64 top{0};
+        for (u64 i{0}; i < h->progHeaderNum; ++i)
+            if (ph[i].type == SEGMENT_LOAD && ph[i].addressVirt + ph[i].memSize > top) top = ph[i].addressVirt + ph[i].memSize;
+
+        AddressSpace space;
+        if (!space.valid()) fail("address space construction failed", 0);
+        if (!Elf::load(f->data, f->size, space)) fail("load failed", 0);
+        u64* pt4 = space.getRootVirtual();
+        const u64 start = alignUp(top);
+
+        if (space.growHeap(0) != static_cast<i64>(start)) fail("heap doesn't start at the page after the last segment", space.growHeap(0));
+        if (leafEntry(pt4, start) & Paging::Present) fail("empty heap already mapped", start);
+        space.setHeapStart(start + 16 * PAGE_SIZE);
+        if (space.growHeap(0) != static_cast<i64>(start)) fail("second setHeapStart moved the heap", space.growHeap(0));
+
+        if (space.growHeap(100) != static_cast<i64>(start)) fail("growHeap(100) didn't return the old end", 0);
+        if (space.growHeap(0) != static_cast<i64>(start + 100)) fail("end not moved by 100", space.growHeap(0));
+        if ((leafEntry(pt4, start) & HEAP_FLAGS) != HEAP_FLAGS) fail("first heap page flags wrong", leafEntry(pt4, start));
+        if (leafEntry(pt4, start + PAGE_SIZE) & Paging::Present) fail("mapped past the end's page", start + PAGE_SIZE);
+
+        if (space.growHeap(3 * PAGE_SIZE) != static_cast<i64>(start + 100)) fail("unaligned old end not returned", 0);
+        u64 end = start + 100 + 3 * PAGE_SIZE;
+        for (u64 page{start}; page < alignUp(end); page += PAGE_SIZE) {
+            u64 e = leafEntry(pt4, page);
+            if ((e & HEAP_FLAGS) != HEAP_FLAGS) fail("heap page flags wrong", page);
+            const u8* bytes = Memory::toVirtual<u8>(e & ADDRESS_MASK);
+            for (u64 j{0}; j < PAGE_SIZE; ++j)
+                if (bytes[j]) fail("heap page not zeroed", page + j);
+        }
+        if (leafEntry(pt4, alignUp(end)) & Paging::Present) fail("mapped past the end's page", alignUp(end));
+
+        const u64 rejected[] = {~u64{0}, static_cast<u64>(-static_cast<i64>(PAGE_SIZE)), LIMIT - end + 1, u64{1} << 63};
+        for (u64 bad : rejected) {
+            if (space.growHeap(bad) != PuntNoMemory) fail("oversized or negative growth accepted", bad);
+            if (space.growHeap(0) != static_cast<i64>(end)) fail("rejected growth moved the end", space.growHeap(0));
+        }
+        if (leafEntry(pt4, LIMIT) & Paging::Present) fail("guard page below the stack mapped", LIMIT);
+        if (leafEntry(pt4, alignUp(end)) & Paging::Present) fail("rejected growth mapped pages", alignUp(end));
+    }
+    checkReaped("growheap", before);
+
+    info("growheap: start after the program, old end returned, zeroed U/RW/NX pages, bad sizes rejected, PASS\n");
+}
+
+void Tests::libcTest() {
+    auto fail = [](const char* what, u64 v) { Panic::panic("libctest: ", what, " (", v, ")"); };
+
+    const Initrd::File* f = Initrd::find("libctest.elf");
+    if (!f) fail("libctest.elf missing from the initrd", 0);
+    auto h = reinterpret_cast<const Elf::Header*>(f->data);
+    auto ph = reinterpret_cast<const Elf::ProgramHeader*>(f->data + h->progHeaderOffset);
+
+    // The program keeps its result in a global that starts with this magic. Find it in the writable
+    // segment's file bytes to learn its address, so the frame behind it can be read after the program exits.
+    struct Report {
+        char magic[8];
+        u32 done, checks, failures, firstFailure;
+    };
+    constexpr char MAGIC[8] = {'P', 'U', 'N', 'T', 'L', 'I', 'B', 'C'};
+    u64 reportVirt{0};
+    for (u64 i{0}; i < h->progHeaderNum && !reportVirt; ++i) {
+        const Elf::ProgramHeader& p = ph[i];
+        if (p.type != SEGMENT_LOAD || !(p.flags & SEGMENT_WRITE)) continue;
+        for (u64 j{0}; j + sizeof(Report) <= p.fileSize; j += 4)
+            if (memcmp(f->data + p.offset + j, MAGIC, sizeof(MAGIC)) == 0) { reportVirt = p.addressVirt + j; break; }
+    }
+    if (!reportVirt) fail("report global not found in libctest.elf", 0);
+
+    respond("libctest: libctest.elf's output is below\n");
+    Snapshot before = takeSnapshot();
+    AddressSpace* space = new AddressSpace;
+    if (!space->valid()) fail("address space construction failed", 0);
+    u64 entry = Elf::load(f->data, f->size, *space);
+    if (!entry) fail("load failed", 0);
+    u64 reportPhys = Paging::translate(space->getRootVirtual(), reportVirt);
+    if (!reportPhys || (reportPhys & (PAGE_SIZE - 1)) + sizeof(Report) > PAGE_SIZE) fail("report not on one mapped page", reportVirt);
+    volatile Report* report = Memory::toVirtual<volatile Report>(reportPhys);
+    if (!Scheduler::spawnUser(space, entry, USER_STACK_TOP)) fail("spawnUser failed", 0);
+
+    if (!waitForExit(before.tasks, 5000)) fail("libctest.elf still running after 5 s", 0);
+    // the frame was freed with the address space, but nothing has reused it yet (as with the other tests' data pages)
+    u32 done = report->done, checks = report->checks, failures = report->failures, firstFailure = report->firstFailure;
+    checkKernelCr3("libctest");
+    checkReaped("libctest", before);
+    if (done != 1) fail("program didn't finish its checks, reached check", checks);
+    if (failures) fail("checks failed, the first was check", firstFailure);
+
+    info("libctest: ", checks, " libc checks from ring 3, PASS\n");
 }

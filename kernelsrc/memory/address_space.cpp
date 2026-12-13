@@ -4,7 +4,8 @@
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h"
+#include "system_call_codes.h"
 
 AddressSpace::AddressSpace() {
     if (!Paging::isKernelHalfSealed())
@@ -38,4 +39,29 @@ AddressSpace::~AddressSpace() {
     };
 
     freeTable(pt4Virt, 4, 256);
+}
+
+void AddressSpace::setHeapStart(u64 start) {
+    if (heapStart != 0) return;
+
+    heapStart = start;
+    heapEnd = start;
+    heapMapped = start;
+}
+
+i64 AddressSpace::growHeap(u64 increment) {
+    if (heapStart == 0) return PuntNoMemory; // no heap
+    if (increment == 0) return heapEnd; // request for end heap
+
+    if (increment > USER_STACK_BOTTOM - PAGE_SIZE - heapEnd) return PuntNoMemory;
+    u64 newEnd = heapEnd + increment;
+    while (heapMapped < alignUp(newEnd)) {
+        if (!Paging::mapNew(pt4Virt, heapMapped, Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute))
+            return PuntNoMemory;
+        heapMapped += PAGE_SIZE;
+    }
+
+    u64 old = heapEnd;
+    heapEnd = newEnd;
+    return old;
 }

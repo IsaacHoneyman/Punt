@@ -121,10 +121,13 @@ u64 Elf::load(const u8* data, u64 size, AddressSpace& space) {
 
     u64* pt4 = space.getRootVirtual();
     if (!mapStack(pt4)) return 0;
+    u64 top{0};
     for (size_t i{0}; i < h->progHeaderNum; ++i) {
         if (ph[i].type != Load) continue;
+        top = max(top, ph[i].addressVirt + ph[i].memSize);
         if (!loadSegment(pt4, data, ph[i])) return 0;
     }
+    space.setHeapStart(alignUp(top));
     return h->entry;
 }
 

@@ -53,6 +53,8 @@ constexpr Test TESTS[] = {
     {"elftest", Kind::Pass, elfLoadTest, "loads hello.elf: segment flags and bytes, stack, guard pages, frames back"},
     {"elfbad", Kind::Pass, elfRejectTest, "corrupted copies of hello.elf (header, segments, entry) are all rejected"},
     {"elfrun", Kind::Pass, elfRunTest, "hello.elf runs in ring 3, prints, exits and is reaped"},
+    {"growheap", Kind::Pass, growHeapTest, "heap starts after the program, grows by zeroed user pages, bad sizes rejected"},
+    {"libctest", Kind::Pass, libcTest, "libctest.elf checks printf, string.h, malloc/free/realloc/calloc from ring 3"},
     {"pagefault", Kind::Fault, pageFault, "intentional page fault (panics)"},
     {"mempanic", Kind::Fault, memPanic, "performs a double free (panics)"},
     {"unmaptest", Kind::Fault, unmapTest, "check unmapping truly unmaps (should fault)"},

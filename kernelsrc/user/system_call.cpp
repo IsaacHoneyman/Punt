@@ -40,6 +40,9 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = len;
             break;
         }
+        case PuntGrowHeap:
+            frame->rax = Scheduler::getCurrent()->space->growHeap(frame->rdi);
+            break;
         default:
             frame->rax = PuntNoSystemCall; // error
     }

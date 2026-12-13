@@ -15,7 +15,14 @@ public:
 
     u64 getRootPhysical() const { return pt4Phys; }
     u64* getRootVirtual() const { return pt4Virt; }
+
+    void setHeapStart(u64 start); // init empty heap
+    i64 growHeap(u64 increment);
 private:
     u64 *pt4Virt;
     u64 pt4Phys;
+
+    u64 heapStart{0};
+    u64 heapEnd{0};
+    u64 heapMapped{0}; // top of mapped heap
 };
