@@ -1,5 +1,5 @@
-CXX := clang++
-CC  := clang
+CXX := clang++-20
+CC  := clang-20
 LD  := ld.lld
 
 CXXFLAGS := --target=x86_64-elf -std=c++23 -O2 -g -Wall -Wextra \

@@ -2,9 +2,10 @@
 #include <stdint.h>
 
 void* memset(void* dst, int c, size_t n) {
-    const uint8_t cr = (uint8_t)c; // only low byte is used
+    uint8_t* d = (dst);
+    const uint8_t cr = c; // only low byte is used
     for (size_t i = 0; i < n; ++i) {
-        ((char*)dst)[i] = cr;
+        d[i] = cr;
     }
     return dst;
 }
