@@ -24,7 +24,7 @@ void logKeys() {
     }
 }
 
-enum class Kind { Pass, Watch, Fault, Tool };
+enum class Kind { Pass, Fault, Tool };
 
 struct Test {
     const char* name;
@@ -47,12 +47,12 @@ constexpr Test TESTS[] = {
     {"sysmisc", Kind::Pass, systemCallMiscTest, "sleep, yield and getId syscalls return correctly"},
     {"syswrite", Kind::Pass, systemCallWriteTest, "write syscall prints and rejects bad fd / pointers"},
     {"userfault", Kind::Pass, userFaultTest, "faults in ring 3 kill the task, not the kernel"},
+    {"ssetest", Kind::Pass, sseTest, "2 ring-3 tasks keep xmm0/xmm15/x87/MXCSR across 200 switches each, CR0/CR4 bits"},
     {"initrdtest", Kind::Pass, initrdTest, "initrd files: names, bounds, headers before the data, find/get"},
     {"initrdbad", Kind::Pass, initrdRejectTest, "corrupted copies of the initrd are rejected, edge cases accepted"},
     {"elftest", Kind::Pass, elfLoadTest, "loads hello.elf: segment flags and bytes, stack, guard pages, frames back"},
     {"elfbad", Kind::Pass, elfRejectTest, "corrupted copies of hello.elf (header, segments, entry) are all rejected"},
     {"elfrun", Kind::Pass, elfRunTest, "hello.elf runs in ring 3, prints, exits and is reaped"},
-    {"tasktest", Kind::Watch, taskTest, "two tasks animate at the bottom while the shell runs"},
     {"pagefault", Kind::Fault, pageFault, "intentional page fault (panics)"},
     {"mempanic", Kind::Fault, memPanic, "performs a double free (panics)"},
     {"unmaptest", Kind::Fault, unmapTest, "check unmapping truly unmaps (should fault)"},
@@ -81,8 +81,6 @@ void runAll() {
     }
     quiet = false;
     KernelConsole::writeFAccent("test: all ", passed, " tests PASS\n");
-    for (const Test& t : TESTS)
-        if (t.kind == Kind::Watch) t.fn();
 }
 
 void listKind(const char* heading, Kind kind) {
@@ -123,7 +121,6 @@ bool Tests::run(const char* name, usize argsLen) {
 void Tests::help(const char* args, usize argsLen) {
     if (!argsLen) {
         listKind("tests (PASS or panic; test runs them all, one summary line):", Kind::Pass);
-        listKind("watch:", Kind::Watch);
         listKind("fault on purpose:", Kind::Fault);
         listKind("tools:", Kind::Tool);
         respond("testhelp <name> describes one\n");

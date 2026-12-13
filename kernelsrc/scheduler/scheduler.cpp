@@ -1,4 +1,5 @@
 #include "scheduler/scheduler.hpp"
+#include "cpu/fpu.hpp"
 #include "cpu/gdt.hpp"
 #include "drivers/pic.hpp"
 #include "memory/memory_layout.hpp"
@@ -123,6 +124,9 @@ void Scheduler::yield() {
     }
     u64 toSpace = current->space ? current->space->getRootPhysical() : Paging::getKernelRootPhysical();
     if (toSpace != Paging::getCurrentRootPhysical()) Paging::setCurrentRootPhysical(toSpace);
+
+    if (prev->space) FloatingPointUnit::save(prev->fpuState);
+    if (current->space) FloatingPointUnit::restore(current->fpuState);
     switchTo(&prev->rsp, current->rsp);
 }
 

@@ -219,6 +219,77 @@ void Tests::userFaultTest() {
     info("userfault: #GP and #PF from ring 3 killed their tasks, shell alive, PASS\n");
 }
 
+void Tests::sseTest() {
+    auto fail = [](const char* what, u64 v) { Panic::panic("ssetest: ", what, " (", Hex{v}, ")"); };
+
+    u64 cr0, cr4;
+    asm volatile("mov %0, cr0" : "=r"(cr0));
+    asm volatile("mov %0, cr4" : "=r"(cr4));
+    if (cr0 & (u64{1} << 2)) fail("CR0.EM set", cr0);
+    if (!(cr0 & (u64{1} << 1))) fail("CR0.MP clear", cr0);
+    if (cr0 & (u64{1} << 3)) fail("CR0.TS set", cr0);
+    if (!(cr4 & (u64{1} << 9))) fail("CR4.OSFXSR clear", cr4);
+    if (!(cr4 & (u64{1} << 10))) fail("CR4.OSXMMEXCPT clear", cr4);
+
+    // records its starting xmm0/MXCSR/FCW, loads the seed into xmm0, xmm15 and the x87 stack and the
+    // MXCSR value into MXCSR, then 200 times: spin, yield syscall, check all four; [0] = 1 ok / 2 bad
+    static constexpr u8 code[] = {
+        0xBB, 0x00, 0x00, 0x80, 0x00, 0x0F, 0xAE, 0x5B, 0x20, 0xD9, 0x7B, 0x28,
+        0x66, 0x48, 0x0F, 0x7E, 0xC0, 0x48, 0x89, 0x43, 0x18, 0x49, 0xBD, 0x11,
+        0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0xC7, 0x43, 0x30, 0x80, 0x1F,
+        0x00, 0x00, 0x0F, 0xAE, 0x53, 0x30, 0x66, 0x49, 0x0F, 0x6E, 0xC5, 0x66,
+        0x4D, 0x0F, 0x6E, 0xFD, 0x4C, 0x89, 0x6B, 0x40, 0xDF, 0x6B, 0x40, 0x41,
+        0xBC, 0xC8, 0x00, 0x00, 0x00, 0xBA, 0x50, 0xC3, 0x00, 0x00, 0xFF, 0xCA,
+        0x75, 0xFC, 0xB8, 0x02, 0x00, 0x00, 0x00, 0x0F, 0x05, 0x66, 0x48, 0x0F,
+        0x7E, 0xC0, 0x4C, 0x39, 0xE8, 0x75, 0x36, 0x66, 0x4C, 0x0F, 0x7E, 0xF8,
+        0x4C, 0x39, 0xE8, 0x75, 0x2C, 0xD9, 0xC0, 0xDF, 0x7B, 0x48, 0x48, 0x8B,
+        0x43, 0x48, 0x4C, 0x39, 0xE8, 0x75, 0x1E, 0x0F, 0xAE, 0x5B, 0x38, 0x8B,
+        0x43, 0x38, 0x3B, 0x43, 0x30, 0x75, 0x12, 0x48, 0xFF, 0x43, 0x08, 0x41,
+        0xFF, 0xCC, 0x75, 0xB9, 0x48, 0xC7, 0x03, 0x01, 0x00, 0x00, 0x00, 0xEB,
+        0x0B, 0x48, 0x89, 0x43, 0x10, 0x48, 0xC7, 0x03, 0x02, 0x00, 0x00, 0x00,
+        0xEB, 0xFE,
+    };
+    constexpr usize SEED_OFFSET = 0x17, MXCSR_OFFSET = 0x22;
+    constexpr u64 SEEDS[2] = {0x1111111111111111, 0x2222222222222222};
+    constexpr u32 MXCSRS[2] = {0x1F80, 0x3F80}; // the second rounds down, so a lost MXCSR shows
+    constexpr u64 ITERATIONS = 200;
+
+    Snapshot before = takeSnapshot();
+    UserProgram programs[2];
+    volatile u64* data[2];
+    for (usize i{0}; i < 2; ++i) {
+        u8 patched[sizeof(code)];
+        memcpy(patched, code, sizeof(code));
+        memcpy(patched + SEED_OFFSET, &SEEDS[i], sizeof(SEEDS[i]));
+        memcpy(patched + MXCSR_OFFSET, &MXCSRS[i], sizeof(MXCSRS[i]));
+        programs[i] = spawnUserProgram(patched, sizeof(patched));
+        u64 state = reinterpret_cast<u64>(programs[i].task->fpuState);
+        if (state % 16) fail("fpuState not 16-byte aligned", state);
+        data[i] = Memory::toVirtual<volatile u64>(programs[i].dataFrame);
+    }
+
+    for (u64 waited{0}; (!data[0][0] || !data[1][0]) && waited < 5000; waited += 10) Scheduler::sleep(10);
+    checkKernelCr3("ssetest");
+
+    for (usize i{0}; i < 2; ++i) {
+        if (data[i][0] == 0) fail("task never finished (killed? #UD means SSE is off, see serial)", i);
+        if (data[i][0] == 2) fail("a register changed across a switch, it read", data[i][2]);
+        if (data[i][1] != ITERATIONS) fail("wrong number of iterations", data[i][1]);
+        if (data[i][3] != 0) fail("new task's xmm0 not zero", data[i][3]);
+        if (data[i][4] != 0x1F80) fail("new task's MXCSR not the default", data[i][4]);
+        if (data[i][5] != 0x037F) fail("new task's x87 control word not the default", data[i][5]);
+    }
+    info("ssetest: 2 tasks x ", ITERATIONS, " switches, xmm0/xmm15/x87/MXCSR kept, clean start\n");
+
+    {
+        InterruptGuard g;
+        for (UserProgram& p : programs) p.task->state = Task::State::Finished;
+    }
+    checkReaped("ssetest", before);
+
+    info("ssetest: PASS\n");
+}
+
 namespace {
 
 constexpr u32 SEGMENT_LOAD = 1;

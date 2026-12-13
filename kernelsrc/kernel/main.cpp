@@ -1,4 +1,5 @@
 #include "boot/module.hpp"
+#include "cpu/fpu.hpp"
 #include "cpu/idt.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "boot/limine/limine.h"
@@ -58,6 +59,7 @@ extern "C" void kmain() {
     Serial::init(); // init serial (debug connection)
     GlobalDescriptorTable::init(); // init gdt (kernel/userspace boundaries)
     InterruptDescriptorTable::init(); // init idt (interrupt handling)
+    FloatingPointUnit::init();
     PInterruptController::init(); // init hardware interrupts
     PIntervalTimer::init(1000); // init clock, 1 tick = 1ms
 

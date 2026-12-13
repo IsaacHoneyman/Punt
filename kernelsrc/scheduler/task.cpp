@@ -1,11 +1,11 @@
 #include "scheduler/task.hpp"
-#include "memory/address_space.hpp"
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
 #include "scheduler/scheduler.hpp"
 
 Task::Task(u64 id, Fn* entry, u64 stackBase) : 
 id{id}, stack{Paging::getKernelRootVirtual(), stackBase, STACK_SIZE, Paging::ReadWrite | Paging::NoExecute}, space{} {
+    FloatingPointUnit::reset(fpuState);
     if (!isValid()) return; // nullptr space is okay i.e. root
     u64* sp = reinterpret_cast<u64*>(stack.top());
     *--sp = reinterpret_cast<u64>(&taskTrampoline); // top - 8

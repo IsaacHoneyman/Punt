@@ -1,5 +1,3 @@
-#include "drivers/frame_buffer.hpp"
-#include "cpu/x86.hpp"
 #include "kernel/panic.hpp"
 #include "kernel/tests/common.hpp"
 #include "memory/heap.hpp"
@@ -22,30 +20,6 @@ void switchTestFn() {
 }
 
 void spawnTestFn() { Tests::info("Hello from task\n"); }
-
-u64 animating;
-
-void animate(u64 y, u32 hex) {
-    constexpr u64 FRAMES = 400, SIZE = 16, STEP = 6, TICKS_PER_FRAME = 10; // ~4 s
-    FrameBuffer& fb = FrameBuffer::get();
-    colour bg = fb.makeColourH(0x121824); // console background
-    colour fg = fb.makeColourH(hex);
-
-    u64 oldX = 0;
-    for (u64 f = 0; f < FRAMES; ++f) {
-        u64 x = (f * STEP) % (fb.width - SIZE);
-        fb.drawRect(oldX, y, oldX + SIZE, y + SIZE, bg);
-        fb.drawRect(x, y, x + SIZE, y + SIZE, fg);
-        oldX = x;
-        Scheduler::sleep(TICKS_PER_FRAME);
-    }
-    fb.drawRect(oldX, y, oldX + SIZE, y + SIZE, bg);
-    InterruptGuard g;
-    --animating;
-}
-
-void taskTestA() { animate(FrameBuffer::get().height - 60, 0xEF4444); }
-void taskTestB() { animate(FrameBuffer::get().height - 30, 0x3B82F6); }
 
 u64 reapRuns;
 void reapTaskFn() { ++reapRuns; }
@@ -86,24 +60,7 @@ void Tests::spawnTest() {
     info("spawntest: PASS\n");
 }
 
-void Tests::taskTest() {
-    Task::Fn* const fns[] = {taskTestA, taskTestB};
-    for (Task::Fn* fn : fns) {
-        InterruptGuard g;
-        if (!Scheduler::spawn(fn)) {
-            respond("tasktest: spawn failed\n");
-            return;
-        }
-        ++animating;
-    }
-    respond("tasktest: two tasks animating at the bottom; shell should stay usable\n");
-}
-
 void Tests::settle() {
-    if (animating) {
-        respond("waiting for tasktest to finish\n");
-        while (animating) Scheduler::sleep(10);
-    }
     for (u64 i = 0; i < 4; ++i) Scheduler::yield();
 }
 

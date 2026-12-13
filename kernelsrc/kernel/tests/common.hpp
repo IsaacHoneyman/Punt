@@ -29,14 +29,14 @@ void nxTest();
 void switchTest();
 void spawnTest();
 void reapTest();
-void taskTest();
-void settle(); // waits out tasktest and reaps finished tasks, so none get freed mid-measurement
+void settle(); // reaps finished tasks, so none get freed mid-measurement
 
 void userTest();
 void systemCallTest();
 void systemCallMiscTest();
 void systemCallWriteTest();
 void userFaultTest();
+void sseTest();
 void initrdTest();
 void initrdRejectTest();
 void elfLoadTest();

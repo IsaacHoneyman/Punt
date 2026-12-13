@@ -1,4 +1,5 @@
 #pragma once
+#include "cpu/fpu.hpp"
 #include "lib/types.hpp"
 #include "memory/address_space.hpp"
 #include "memory/stack.hpp"
@@ -33,6 +34,8 @@ struct Task {
     u64 userEntry{0}, userInitialRsp{0}; // only read once at start
 
     Task* next{nullptr}; // circular task set
+
+    alignas(16) u8 fpuState[FloatingPointUnit::SIZE]; // floating point registers
 
     bool isValid() const { return stack.valid() && (!space || space->valid()); } // nullptr is okay (i.e. kernel)
 };
