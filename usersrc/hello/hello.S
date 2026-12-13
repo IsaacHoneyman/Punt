@@ -1,8 +1,8 @@
 .intel_syntax noprefix
 
 .section .text
-.global entry
-entry:
+.global main
+main:
     mov rax, 0x10                // write
     mov rdi, 1                   // fd 1 (stdout)
     mov rsi, offset msg          // address of msg, filled in by the linker

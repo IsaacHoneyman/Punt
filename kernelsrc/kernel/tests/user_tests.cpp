@@ -13,7 +13,7 @@
 #include "scheduler/scheduler.hpp"
 #include "scheduler/task.hpp"
 #include "user/elf.hpp"
-#include "user/system_call.hpp"
+#include "system_call_codes.h"
 
 namespace {
 
@@ -131,7 +131,7 @@ void Tests::systemCallTest() {
     Scheduler::sleep(50);
     checkKernelCr3("systest");
     if (data[4] != 1) fail("never returned from the unknown syscall", data[4]);
-    if (static_cast<i64>(data[0]) != SystemCall::NoSystemCall) fail("unknown syscall did not return NoSystemCall", data[0]);
+    if (static_cast<i64>(data[0]) != PuntNoSystemCall) fail("unknown syscall did not return NoSystemCall", data[0]);
     if (data[1] != 0x1234) fail("r12 not preserved", data[1]);
     if (data[2] != 0x5678) fail("rbp not preserved", data[2]);
     if (data[3] != USER_DATA_VIRT + PAGE_SIZE) fail("rsp changed across syscall", data[3]);
@@ -160,8 +160,8 @@ void Tests::systemCallMiscTest() {
 
     Scheduler::sleep(50);
     if (data[3] != 1) fail("program did not reach exit", data[3]);
-    if (data[0] != SystemCall::NoError) fail("sleep returned", data[0]);
-    if (data[1] != SystemCall::NoError) fail("yield returned", data[1]);
+    if (data[0] != PuntNoError) fail("sleep returned", data[0]);
+    if (data[1] != PuntNoError) fail("yield returned", data[1]);
     if (data[2] != static_cast<i64>(id)) fail("getId returned", data[2]);
     checkReaped("sysmisc", before);
 
@@ -197,10 +197,10 @@ void Tests::systemCallWriteTest() {
     Scheduler::sleep(50);
     if (data[5] != 1) fail("program did not reach exit", data[5]);
     if (data[0] != 3) fail("write(1, \"hi\\n\", 3) returned", data[0]);
-    if (data[1] != SystemCall::BadAddress) fail("kernel address returned", data[1]);
-    if (data[2] != SystemCall::BadAddress) fail("wrapping len returned", data[2]);
-    if (data[3] != SystemCall::BadFileDescriptor) fail("fd 2 returned", data[3]);
-    if (data[4] != SystemCall::BadAddress) fail("range past USER_END returned", data[4]);
+    if (data[1] != PuntBadAddress) fail("kernel address returned", data[1]);
+    if (data[2] != PuntBadAddress) fail("wrapping len returned", data[2]);
+    if (data[3] != PuntBadFileDescriptor) fail("fd 2 returned", data[3]);
+    if (data[4] != PuntBadAddress) fail("range past USER_END returned", data[4]);
     checkReaped("syswrite", before);
 
     info("syswrite: result 3, bad address / wrap / fd / past USER_END rejected, PASS\n");

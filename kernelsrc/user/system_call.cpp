@@ -5,6 +5,7 @@
 #include "kernel/console/kernel_console.hpp"
 #include "memory/memory_layout.hpp"
 #include "scheduler/scheduler.hpp"
+#include "system_call_codes.h"
 
 namespace {
 
@@ -17,23 +18,22 @@ extern "C" void systemCall();
 // args: 1=rdi, 2=rsi, 3=rdx, 4=r10, 5=r8, 6=r9, return=rax (c convention)
 extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
     i64 code{frame->rax};
-    frame->rax = SystemCall::NoError; // ran as expected (when no value is needed)
+    frame->rax = PuntNoError; // ran as expected (when no value is needed)
 
     switch (code) {
-        case SystemCall::Code::Exit:
+        case PuntExit:
             Serial::writeF("Program ", Scheduler::getCurrent()->id, " exited with code: ", frame->rdi, "\n");
             Scheduler::exit(); break;
-        case SystemCall::Code::Sleep:
+        case PuntSleep:
             Scheduler::sleep(frame->rdi); break;
-        case SystemCall::Code::Yield:
+        case PuntYield:
             Scheduler::yield(); break;
-        case SystemCall::Code::GetId:
+        case PuntGetPid:
             frame->rax = Scheduler::getCurrent()->id; break;
-
-        case SystemCall::Code::Write: { // u64 fd, char* buf, u64 len
+        case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
-            if (fd != 1) { frame->rax = SystemCall::Error::BadFileDescriptor; break; }
-            if (!isUser(frame->rsi, len)) { frame->rax = SystemCall::Error::BadAddress; break; }
+            if (fd != 1) { frame->rax = PuntBadFileDescriptor; break; }
+            if (!isUser(frame->rsi, len)) { frame->rax = PuntBadAddress; break; }
 
             char* buf = reinterpret_cast<char*>(frame->rsi);
             for (usize i{0}; i < len; ++i) KernelConsole::write(buf[i]);
@@ -41,7 +41,7 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             break;
         }
         default:
-            frame->rax = SystemCall::Error::NoSystemCall; // error
+            frame->rax = PuntNoSystemCall; // error
     }
 }
 extern "C" u64 systemCallKernelRsp;

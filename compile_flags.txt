@@ -13,3 +13,4 @@
 -mcmodel=kernel
 -masm=intel
 -Ikernelsrc
+-Ishared
