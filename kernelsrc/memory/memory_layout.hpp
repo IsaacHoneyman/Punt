@@ -22,8 +22,8 @@ inline constexpr u64 USER_STACK_BOTTOM = USER_STACK_TOP - USER_STACK_SIZE;
 inline constexpr u64 STACK_SLOT = 64 * KIBI_BYTES;
 inline constexpr u64 STACK_SIZE = 16 * KIBI_BYTES;
 
-constexpr u64 alignDown(u64 x) { return x & ~u64{0xFFF}; }
-constexpr u64 alignUp(u64 x) { return (x + 0xFFF) & ~u64{0xFFF}; }
+constexpr u64 alignDown(u64 x, u64 alignment = PAGE_SIZE) { return x & ~u64{alignment - 1}; }
+constexpr u64 alignUp(u64 x, u64 alignment = PAGE_SIZE) { return (x + alignment - 1) & ~u64{alignment - 1}; }
 
 constexpr u64 ADDRESS_MASK = ((u64{1} << 40) - 1) << 12;
 constexpr u64 PT_SHIFTS[4] = {39, 30, 21, 12};

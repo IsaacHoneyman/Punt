@@ -30,7 +30,3 @@ const limine_file* Module::find(const char* name) {
 
     return nullptr;
 }
-
-usize Module::count() { return moduleInfo ? moduleInfo->module_count : 0; }
-
-const limine_file* Module::get(usize i) { return i < count() ? moduleInfo->modules[i] : nullptr; }

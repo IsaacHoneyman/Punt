@@ -1,7 +1,6 @@
-#include "boot/limine/limine.h"
-#include "boot/module.hpp"
 #include "cpu/gdt.hpp"
 #include "cpu/x86.hpp"
+#include "filesystem/initrd.hpp"
 #include "kernel/panic.hpp"
 #include "kernel/tests/common.hpp"
 #include "lib/bytes.hpp"
@@ -237,9 +236,9 @@ u64 leafEntry(u64* pt4, u64 virt) {
     return table[(virt >> PT_SHIFTS[3]) & 511];
 }
 
-const limine_file* helloModule(const char* test) {
-    const limine_file* f = Module::find("hello.elf");
-    if (!f) Panic::panic(test, ": hello.elf module missing");
+const Initrd::File* helloFile(const char* test) {
+    const Initrd::File* f = Initrd::find("hello.elf");
+    if (!f) Panic::panic(test, ": hello.elf missing from the initrd");
     return f;
 }
 
@@ -248,8 +247,8 @@ const limine_file* helloModule(const char* test) {
 void Tests::elfLoadTest() {
     auto fail = [](const char* what, u64 v) { Panic::panic("elftest: ", what, " (", Hex{v}, ")"); };
 
-    const limine_file* f = helloModule("elftest");
-    const u8* data = static_cast<const u8*>(f->address);
+    const Initrd::File* f = helloFile("elftest");
+    const u8* data = f->data;
     auto h = reinterpret_cast<const Elf::Header*>(data);
     auto ph = reinterpret_cast<const Elf::ProgramHeader*>(data + h->progHeaderOffset);
     u64 segments{0}, pages{0};
@@ -304,11 +303,11 @@ void Tests::elfLoadTest() {
 void Tests::elfRejectTest() {
     auto fail = [](const char* what, u64 v) { Panic::panic("elfbad: ", what, " (", v, ")"); };
 
-    const limine_file* f = helloModule("elfbad");
+    const Initrd::File* f = helloFile("elfbad");
     u64 size = f->size;
     u8* copy = static_cast<u8*>(Heap::alloc(size));
     if (!copy) fail("no heap for the copy", size);
-    memcpy(copy, f->address, size);
+    memcpy(copy, f->data, size);
     auto h = reinterpret_cast<Elf::Header*>(copy);
     auto ph = reinterpret_cast<Elf::ProgramHeader*>(copy + h->progHeaderOffset);
 
@@ -328,7 +327,7 @@ void Tests::elfRejectTest() {
 
     u64 rejected{0};
     auto expectReject = [&](const char* what, auto corrupt, u64 len) {
-        memcpy(copy, f->address, size);
+        memcpy(copy, f->data, size);
         corrupt();
         AddressSpace space;
         if (Elf::valid(copy, len)) fail(what, rejected);
@@ -375,13 +374,13 @@ void Tests::elfRejectTest() {
 void Tests::elfRunTest() {
     auto fail = [](const char* what) { Panic::panic("elfrun: ", what); };
 
-    const limine_file* f = helloModule("elfrun");
+    const Initrd::File* f = helloFile("elfrun");
     respond(quiet ? "elfrun: \"Hello from userland!\" below is its output\n" : "elfrun: expect \"Hello from userland!\" on the next line\n");
 
     Snapshot before = takeSnapshot();
     AddressSpace* space = new AddressSpace;
     if (!space->valid()) fail("address space construction failed");
-    u64 entry = Elf::load(static_cast<const u8*>(f->address), f->size, *space);
+    u64 entry = Elf::load(f->data, f->size, *space);
     if (!entry) fail("load failed");
     if (!Scheduler::spawnUser(space, entry, USER_STACK_TOP)) fail("spawnUser failed");
 

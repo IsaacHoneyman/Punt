@@ -2,6 +2,7 @@
 #include "cpu/idt.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "boot/limine/limine.h"
+#include "filesystem/initrd.hpp"
 #include "kernel/console/kernel_console.hpp"
 #include "kernel/console/shell.hpp"
 #include "drivers/pic.hpp"
@@ -79,6 +80,7 @@ extern "C" void kmain() {
 
     SystemCall::init();
     Module::init(limineModuleRequest.response);
+    Initrd::init();
 
     asm volatile("sti");
     

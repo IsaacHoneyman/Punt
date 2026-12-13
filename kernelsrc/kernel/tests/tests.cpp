@@ -47,6 +47,8 @@ constexpr Test TESTS[] = {
     {"sysmisc", Kind::Pass, systemCallMiscTest, "sleep, yield and getId syscalls return correctly"},
     {"syswrite", Kind::Pass, systemCallWriteTest, "write syscall prints and rejects bad fd / pointers"},
     {"userfault", Kind::Pass, userFaultTest, "faults in ring 3 kill the task, not the kernel"},
+    {"initrdtest", Kind::Pass, initrdTest, "initrd files: names, bounds, headers before the data, find/get"},
+    {"initrdbad", Kind::Pass, initrdRejectTest, "corrupted copies of the initrd are rejected, edge cases accepted"},
     {"elftest", Kind::Pass, elfLoadTest, "loads hello.elf: segment flags and bytes, stack, guard pages, frames back"},
     {"elfbad", Kind::Pass, elfRejectTest, "corrupted copies of hello.elf (header, segments, entry) are all rejected"},
     {"elfrun", Kind::Pass, elfRunTest, "hello.elf runs in ring 3, prints, exits and is reaped"},

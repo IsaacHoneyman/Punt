@@ -15,9 +15,10 @@ SRCS   := $(shell find kernelsrc -name '*.cpp' -o -name '*.S')
 OBJS   := $(SRCS:kernelsrc/%=build/%.o)
 KERNEL := build/punt.elf # not build/kernel: that is the object folder for kernelsrc/kernel/
 ISO    := build/punt.iso
+INITRD := build/initrd.tar
 
-# User programs: each folder usersrc/<name>/ becomes build/usersrc/<name>.elf, copied to /boot/<name>.elf
-# on the ISO. No -Ikernelsrc: user code must not include kernel headers.
+# User programs: each folder usersrc/<name>/ becomes build/usersrc/<name>.elf, packed into the initrd
+# as <name>.elf. No -Ikernelsrc: user code must not include kernel headers.
 USER_ASFLAGS := --target=x86_64-elf -g
 USER_LDFLAGS := -static -z max-page-size=0x1000 --fatal-warnings -T usersrc/user.ld
 USER_PROGS   := $(patsubst usersrc/%/,%,$(wildcard usersrc/*/))
@@ -40,22 +41,22 @@ help:
 	@echo "make clean      delete build/ and iso_root/"
 	@echo "make help       show this list"
 	@echo ""
-	@echo "Outputs: kernel $(strip $(KERNEL)), user programs $(USER_ELFS)"
+	@echo "Outputs: kernel $(strip $(KERNEL)), initrd $(INITRD) holding $(USER_ELFS)"
 
 # Compile each .cpp to a .o (plus a .d file listing the headers it uses)
 build/%.cpp.o: kernelsrc/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 # Assemble each .S to a .o
 build/%.S.o: kernelsrc/%.S
 	@mkdir -p $(dir $@)
-	$(CXX) $(ASFLAGS) -MMD -c $< -o $@
+	$(CXX) $(ASFLAGS) -MMD -MP -c $< -o $@
 
 # Assemble each user .S (more specific than the kernel rule above, so make picks this one)
 build/usersrc/%.S.o: usersrc/%.S
 	@mkdir -p $(dir $@)
-	$(CXX) $(USER_ASFLAGS) -MMD -c $< -o $@
+	$(CXX) $(USER_ASFLAGS) -MMD -MP -c $< -o $@
 
 # One link rule per program, over the objects in its own folder
 define USER_PROGRAM
@@ -68,12 +69,19 @@ $(foreach p,$(USER_PROGS),$(eval $(call USER_PROGRAM,$(p))))
 $(KERNEL): $(OBJS) kernelsrc/kernel.ld
 	$(LD) $(LDFLAGS) $(OBJS) -o $@
 
+# Pack the user programs into one USTAR archive (the kernel's parser expects this format, not GNU tar's
+# default). Bare names (hello.elf, not ./hello.elf), no directory entries, sorted, fixed owner and time,
+# so the same programs always give the same bytes.
+$(INITRD): $(USER_ELFS)
+	tar --format=ustar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
+	    -cf $@ -C build/usersrc $(notdir $(USER_ELFS))
+
 # Lay out the ISO contents, pack them, and make it BIOS-bootable
-$(ISO): $(KERNEL) $(USER_ELFS) limine.conf
+$(ISO): $(KERNEL) $(INITRD) limine.conf
 	rm -rf iso_root
 	mkdir -p iso_root/boot/limine iso_root/EFI/BOOT
 	cp $(KERNEL) iso_root/boot/kernel
-	cp $(USER_ELFS) iso_root/boot/
+	cp $(INITRD) iso_root/boot/
 	cp limine.conf limine/limine-bios.sys limine/limine-bios-cd.bin \
 	   limine/limine-uefi-cd.bin iso_root/boot/limine/
 	cp limine/BOOTX64.EFI iso_root/EFI/BOOT/

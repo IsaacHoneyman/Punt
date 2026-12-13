@@ -1,8 +1,7 @@
 #include "kernel/console/shell.hpp"
-#include "boot/limine/limine.h"
-#include "boot/module.hpp"
 #include "cpu/x86.hpp"
 #include "drivers/pic.hpp"
+#include "filesystem/initrd.hpp"
 #include "kernel/console/kernel_console.hpp"
 #include "kernel/tests/tests.hpp"
 #include "lib/string.hpp"
@@ -27,7 +26,7 @@ constexpr char HELP_MESSAGE[] =
     "sleep <ms>    sleep for given milliseconds\n"
     "reboot        restart the CPU, (kills a VM)\n"
     "run <program> loads and executes a user program\n"
-    "ls            list the programs that can be run\n";
+    "ls            list the files in the initrd\n";
 
 constexpr char UNKNOWN_COMMAND_MESSAGE[] = "Unknown command: type help | testhelp for list of commands";
 
@@ -74,24 +73,21 @@ void reboot() {
     halt();
 }
 
-void listPrograms() {
-    usize shown{0};
-    for (usize i{0}; i < Module::count(); ++i) {
-        const limine_file* m = Module::get(i);
-        if (!m || !Elf::valid(static_cast<const u8*>(m->address), m->size)) continue;
-        KernelConsole::writeFAccent(String::afterLast(m->path), "  ", m->size, " bytes\n");
-        ++shown;
+void listFiles() {
+    if (Initrd::count() == 0) { respond("No files\n"); return; }
+    for (usize i{0}; i < Initrd::count(); ++i) {
+        const Initrd::File* f = Initrd::get(i);
+        KernelConsole::writeFAccent(f->name, "  ", f->size, " bytes", Elf::valid(f->data, f->size) ? "  program\n" : "\n");
     }
-    if (!shown) respond("No programs\n");
 }
 
 void run(const char* args, usize argsLen) {
     if (argsLen == 0) { respond("Usage: run <program>\n"); return; }
-    const limine_file* file = Module::find(args);
+    const Initrd::File* file = Initrd::find(args);
     if (!file) { KernelConsole::writeFAccent("No program called '", args, "'\n"); return; }
     AddressSpace* space = new AddressSpace;
     if (!space->valid()) { delete space; respond("No memory for address space\n"); return; }
-    u64 entry = Elf::load(static_cast<const u8*>(file->address), file->size, *space);
+    u64 entry = Elf::load(file->data, file->size, *space);
     if (!entry) { delete space; respond("Process load failed\n"); return; }
     Task* t = Scheduler::spawnUser(space, entry, USER_STACK_TOP);
     if (!t) respond("Spawn failed\n");
@@ -112,7 +108,7 @@ void runCommand(const char *cmd, const char *args, usize argsLen) {
     else if (matchAllowArgs("sleep")) sleep(args);
     else if (match("reboot")) reboot();
     else if (matchAllowArgs("run")) run(args, argsLen);
-    else if (match("ls")) listPrograms();
+    else if (match("ls")) listFiles();
     else if (!Tests::run(cmd, argsLen)) respond(UNKNOWN_COMMAND_MESSAGE);
 }
 
