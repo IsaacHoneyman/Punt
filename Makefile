@@ -56,7 +56,7 @@ help:
 	@echo "make            build the kernel, user programs and ISO ($(ISO))"
 	@echo "make run        build, then boot in QEMU (serial output in this terminal)"
 	@echo "make debug      build, boot with interrupt logging (-d int), and wait for GDB on port 1234"
-	@echo "make clean      delete build/ and iso_root/"
+	@echo "make clean      delete build/ and iso_root/ (keeps the downloaded limine/)"
 	@echo "make help       show this list"
 	@echo ""
 	@echo "Outputs: kernel $(strip $(KERNEL)), initrd $(INITRD) holding $(USER_ELFS)"
@@ -114,8 +114,16 @@ $(INITRD): $(USER_ELFS) $(INITRD_LIST)
 	tar --format=ustar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
 	    -cf $@ -C build/usersrc $(notdir $(USER_ELFS))
 
-# Lay out the ISO contents, pack them, and make it BIOS-bootable
-$(ISO): $(KERNEL) $(INITRD) limine.conf
+# Limine's prebuilt bootloader files, fetched on the first build (limine/ is gitignored). Pinned to the
+# release the kernel is tested with; kernelsrc/boot/limine/limine.h should match it. To upgrade, change
+# the version and delete limine/.
+LIMINE_VERSION := v11.4.1
+limine:
+	git clone https://github.com/Limine-Bootloader/Limine.git --branch=$(LIMINE_VERSION)-binary --depth=1 $@
+
+# Lay out the ISO contents, pack them, and make it BIOS-bootable.
+# limine is order-only (after |): it only has to exist, so its timestamp never forces an ISO rebuild
+$(ISO): $(KERNEL) $(INITRD) limine.conf | limine
 	rm -rf iso_root
 	mkdir -p iso_root/boot/limine iso_root/EFI/BOOT
 	cp $(KERNEL) iso_root/boot/kernel

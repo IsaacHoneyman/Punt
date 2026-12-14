@@ -5,7 +5,8 @@ build/
 *.iso
 iso_root/
 
-limine/
+# Limine bootloader binaries (make fetches them); anchored so kernelsrc/boot/limine/limine.h is kept
+/limine/
 
 # clangd
 .cache/
