@@ -307,7 +307,7 @@ u64 leafEntry(u64* pt4, u64 virt) {
     return table[(virt >> PT_SHIFTS[3]) & 511];
 }
 
-// Programs from the initrd run as long as they like (hello sleeps), so wait for the task count to drop
+// Programs from the initrd run as long as they like (they can sleep), so wait for the task count to drop
 // back rather than sleeping a fixed time. False if it hasn't after timeoutMs.
 bool waitForExit(u64 taskCount, u64 timeoutMs) {
     for (u64 waited{0}; waited < timeoutMs; waited += 10) {
@@ -318,9 +318,11 @@ bool waitForExit(u64 taskCount, u64 timeoutMs) {
     return false;
 }
 
-const Initrd::File* helloFile(const char* test) {
-    const Initrd::File* f = Initrd::find("hello.elf");
-    if (!f) Panic::panic(test, ": hello.elf missing from the initrd");
+// libctest.elf is the fixture for the ELF tests: it is always in the initrd and has code, read-only
+// and writable segments
+const Initrd::File* testProgram(const char* test) {
+    const Initrd::File* f = Initrd::find("libctest.elf");
+    if (!f) Panic::panic(test, ": libctest.elf missing from the initrd");
     return f;
 }
 
@@ -329,7 +331,7 @@ const Initrd::File* helloFile(const char* test) {
 void Tests::elfLoadTest() {
     auto fail = [](const char* what, u64 v) { Panic::panic("elftest: ", what, " (", Hex{v}, ")"); };
 
-    const Initrd::File* f = helloFile("elftest");
+    const Initrd::File* f = testProgram("elftest");
     const u8* data = f->data;
     auto h = reinterpret_cast<const Elf::Header*>(data);
     auto ph = reinterpret_cast<const Elf::ProgramHeader*>(data + h->progHeaderOffset);
@@ -364,7 +366,7 @@ void Tests::elfLoadTest() {
                 if (actual != expected) fail("segment byte differs from file at", p.addressVirt + j);
             }
         }
-        if (!segments) fail("no load segments in hello.elf", 0);
+        if (!segments) fail("no load segments in libctest.elf", 0);
 
         for (u64 page{USER_STACK_BOTTOM}; page < USER_STACK_TOP; page += PAGE_SIZE) {
             u64 e = leafEntry(pt4, page);
@@ -385,7 +387,7 @@ void Tests::elfLoadTest() {
 void Tests::elfRejectTest() {
     auto fail = [](const char* what, u64 v) { Panic::panic("elfbad: ", what, " (", v, ")"); };
 
-    const Initrd::File* f = helloFile("elfbad");
+    const Initrd::File* f = testProgram("elfbad");
     u64 size = f->size;
     u8* copy = static_cast<u8*>(Heap::alloc(size));
     if (!copy) fail("no heap for the copy", size);
@@ -399,7 +401,7 @@ void Tests::elfRejectTest() {
         if (ph[i].flags & SEGMENT_EXECUTE) { if (code == ~u64{0}) code = i; }
         else if (other == ~u64{0}) other = i;
     }
-    if (code == ~u64{0} || other == ~u64{0}) fail("hello.elf needs a code and a non-executable segment", h->progHeaderNum);
+    if (code == ~u64{0} || other == ~u64{0}) fail("libctest.elf needs a code and a non-executable segment", h->progHeaderNum);
 
     Snapshot before = takeSnapshot();
     {
@@ -453,26 +455,6 @@ void Tests::elfRejectTest() {
     info("elfbad: ", rejected, " corrupted files rejected, nothing leaked, PASS\n");
 }
 
-void Tests::elfRunTest() {
-    auto fail = [](const char* what) { Panic::panic("elfrun: ", what); };
-
-    const Initrd::File* f = helloFile("elfrun");
-    respond("elfrun: hello.elf's output is below\n");
-
-    Snapshot before = takeSnapshot();
-    AddressSpace* space = new AddressSpace;
-    if (!space->valid()) fail("address space construction failed");
-    u64 entry = Elf::load(f->data, f->size, *space);
-    if (!entry) fail("load failed");
-    if (!Scheduler::spawnUser(space, entry, USER_STACK_TOP)) fail("spawnUser failed");
-
-    if (!waitForExit(before.tasks, 5000)) fail("hello.elf still running after 5 s");
-    checkKernelCr3("elfrun");
-    checkReaped("elfrun", before);
-
-    info("elfrun: hello.elf loaded, ran, exited and was reaped, PASS\n");
-}
-
 void Tests::growHeapTest() {
     auto fail = [](const char* what, u64 v) { Panic::panic("growheap: ", what, " (", Hex{v}, ")"); };
     constexpr u64 HEAP_FLAGS = Paging::Present | Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute;
@@ -486,7 +468,7 @@ void Tests::growHeapTest() {
         if (bare.growHeap(PAGE_SIZE) != PuntNoMemory) fail("heapless space grew", 0);
     }
     {
-        const Initrd::File* f = helloFile("growheap");
+        const Initrd::File* f = testProgram("growheap");
         auto h = reinterpret_cast<const Elf::Header*>(f->data);
         auto ph = reinterpret_cast<const Elf::ProgramHeader*>(f->data + h->progHeaderOffset);
         u64 top{0};

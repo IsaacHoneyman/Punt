@@ -64,13 +64,13 @@ void Tests::initrdTest() {
         if (Initrd::find(f->name) != f) fail("find by name returned a different entry", i);
     }
 
-    const Initrd::File* hello = Initrd::find("hello.elf");
-    if (!hello) fail("hello.elf not found", 0);
-    if (memcmp(hello->data, "\x7F" "ELF", 4) != 0) fail("hello.elf data doesn't start with the ELF magic", 0);
-    if (!Elf::valid(hello->data, hello->size)) fail("hello.elf is not a valid ELF", hello->size);
+    const Initrd::File* program = Initrd::find("libctest.elf");
+    if (!program) fail("libctest.elf not found", 0);
+    if (memcmp(program->data, "\x7F" "ELF", 4) != 0) fail("libctest.elf data doesn't start with the ELF magic", 0);
+    if (!Elf::valid(program->data, program->size)) fail("libctest.elf is not a valid ELF", program->size);
 
     if (Initrd::find("nope")) fail("found a file that doesn't exist", 0);
-    if (Initrd::find("hello")) fail("find matched a name prefix", 0);
+    if (Initrd::find("libctest")) fail("find matched a name prefix", 0);
     if (Initrd::find("")) fail("find matched the empty name", 0);
 
     info("initrdtest: ", n, " files, names, bounds, headers and lookups correct, PASS\n");
@@ -131,7 +131,7 @@ void Tests::initrdRejectTest() {
     checked += 2;
     Heap::free(many);
 
-    if (Initrd::count() != liveCount || !Initrd::find("hello.elf")) fail("valid changed the loaded file list", Initrd::count());
+    if (Initrd::count() != liveCount || !Initrd::find("libctest.elf")) fail("valid changed the loaded file list", Initrd::count());
 
     info("initrdbad: ", checked, " archives accepted or rejected correctly, file list untouched, PASS\n");
 }

@@ -41,7 +41,6 @@ void initrdTest();
 void initrdRejectTest();
 void elfLoadTest();
 void elfRejectTest();
-void elfRunTest();
 void growHeapTest();
 void libcTest();
 
