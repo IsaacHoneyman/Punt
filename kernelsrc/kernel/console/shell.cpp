@@ -50,7 +50,8 @@ void displayHeap() {
 void displayScheduler() {
     Scheduler::Stats s = Scheduler::getSchedulerInfo();
     KernelConsole::writeFAccent(
-        "tasks ", s.taskCount, " | running ", s.runningCount, " | ready ", s.readyCount, " | sleeping ", s.sleepingCount, " | finished ", s.finishedCount, "\n");
+        "tasks ", s.taskCount, " | running ", s.runningCount, " | ready ", s.readyCount, 
+        " | sleeping ", s.sleepingCount, " | finished ", s.finishedCount, " | zombie ", s.zombieCount, "\n");
 }
 
 void displayUptime() {
@@ -60,9 +61,9 @@ void displayUptime() {
 
 void sleep(const char *args) {
     u64 ms;
-    if (!String::parse(args, ms)) { respond("Usage: sleep <ms>\n"); }
+    if (!String::parse(args, ms)) { respond("usage: sleep <ms>\n"); }
     else { 
-        KernelConsole::writeFAccent("Sleeping for ", ms, "ms\n");
+        KernelConsole::writeFAccent("sleeping for ", ms, "ms\n");
         Scheduler::sleep(ms);        
     }
 }
@@ -74,7 +75,7 @@ void reboot() {
 }
 
 void listFiles() {
-    if (Initrd::count() == 0) { respond("No files\n"); return; }
+    if (Initrd::count() == 0) { respond("no files\n"); return; }
     for (usize i{0}; i < Initrd::count(); ++i) {
         const Initrd::File* f = Initrd::get(i);
         KernelConsole::writeFAccent(f->name, "  ", f->size, " bytes", Elf::valid(f->data, f->size) ? "  program\n" : "\n");
@@ -82,16 +83,18 @@ void listFiles() {
 }
 
 void run(const char* args, usize argsLen) {
-    if (argsLen == 0) { respond("Usage: run <program>\n"); return; }
+    if (argsLen == 0) { respond("usage: run <program>\n"); return; }
     const Initrd::File* file = Initrd::find(args);
-    if (!file) { KernelConsole::writeFAccent("No program called '", args, "'\n"); return; }
+    if (!file) { KernelConsole::writeFAccent("no program called '", args, "'\n"); return; }
     AddressSpace* space = new AddressSpace;
-    if (!space->valid()) { delete space; respond("No memory for address space\n"); return; }
+    if (!space->valid()) { delete space; respond("no memory for address space\n"); return; }
     u64 entry = Elf::load(file->data, file->size, *space);
-    if (!entry) { delete space; respond("Process load failed\n"); return; }
-    Task* t = Scheduler::spawnUser(space, entry, USER_STACK_TOP);
-    if (!t) respond("Spawn failed\n");
-    else KernelConsole::writeFAccent("Spawned task ", t->id, "\n");
+    if (!entry) { delete space; respond("process load failed\n"); return; }
+    Task* t = Scheduler::spawnUser(space, entry, USER_STACK_TOP, true);
+    if (!t) { respond("spawn failed\n"); return; }
+    u64 pid = t->id;
+    KernelConsole::writeFAccent("spawned process ", pid, "\n");
+    KernelConsole::writeFAccent("process ", pid, " exited with code ", Scheduler::wait(t->id), "\n");
 }
 
 // --- Command Interface ---

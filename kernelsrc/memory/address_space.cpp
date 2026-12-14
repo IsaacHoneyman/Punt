@@ -4,7 +4,7 @@
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
-#include "bytes.h"
+#include "bytes.h" // IWYU pragma: keep
 #include "system_call_codes.h"
 
 AddressSpace::AddressSpace() {

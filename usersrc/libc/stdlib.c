@@ -1,6 +1,6 @@
-#include "stdlib.h"
+#include <stdlib.h>
 #include "system_call.h"
-#include "unistd.h"
+#include <unistd.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -140,3 +140,50 @@ void* realloc(void* p, size_t size) {
     b->free = 1;
     return q;
 }
+
+// --- Conversions ---
+
+long strtol(const char *s, char **end, int base) {
+    const char *so = s;
+
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\v' || *s == '\f' || *s == '\r') ++s;
+    bool negative = false;
+    if (*s == '+') { ++s; }
+    else if (*s == '-') { ++s; negative = true; }
+
+    unsigned long value = 0;
+    bool readDigit = false;
+    for (;;) {
+        if (*s >= '0' && *s <= '9' && *s - '0' < base) {
+            value = value * base + (*s++ - '0');
+            readDigit = true;
+        }
+        else {
+            if (*s >= 'a' && *s <= 'z' && *s - 'a' + 10 < base) {
+                value = value * base + (*s++ - 'a' + 10);
+                readDigit = true;
+            }
+            else if (*s >= 'A' && *s <= 'Z' && *s - 'A' + 10 < base) {
+                value = value * base + (*s++ - 'A' + 10);
+                readDigit = true;
+            }
+            else break;
+        }
+    }
+
+    if (end) *end = (char*)(readDigit ? s : so);
+    return negative ? -value : value;
+}
+
+int atoi(const char *s) { return (int)strtol(s, NULL, 10); }
+
+// --- Random ---
+
+static uint64_t rState = 1;
+
+void srand(unsigned seed) { rState = seed; }
+int rand(void) { // thank you claude for the bs numbers, close to musl
+    rState = rState * 6364136223846793005u + 1442695040888963407u;
+    return (int)(rState >> 33);
+}
+

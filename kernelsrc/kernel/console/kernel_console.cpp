@@ -93,26 +93,34 @@ void write(const char* s, bool accent) {
 void getInput(char (&out)[128]) {
     if (c.x != 0) c.newLine();
     write("> ");
-    u64 len{0}, maxLen{min(127ul, c.width - 2)};
+    readLine(out, min(128ul, c.width - 1), false);
+}
+
+u64 readLine(char *out, u64 max, bool newLine) {
+    if (max < 2) return 0;
+
+    u64 cur{0};
     for (;;) {
         Keyboard::KeyEvent e;
         while (Keyboard::poll(e)) {
             if (e.pressed && e.symbol) {
-                if (e.key == Keyboard::Key::Backspace) {
-                    if (len == 0) continue;
-                    --len;
-                    c.backspace();
+                if (e.key == Keyboard::Key::Backspace) { 
+                    if (cur == 0) continue;
+                    --cur; 
+                    c.backspace(); 
                     continue;
                 }
+                
                 if (e.key == Keyboard::Key::Enter) {
+                    if (newLine) out[cur++] = '\n';
+                    out[cur] = '\0';
                     write(e.symbol);
-                    out[len] = '\0';
-                    return;
+                    return cur;
                 }
 
-                if (len >= maxLen) continue;
+                if (cur >= max - (newLine ? 2 : 1)) continue;
                 write(e.symbol);
-                out[len++] = e.symbol;
+                out[cur++] = e.symbol;
             }
         }
         Scheduler::sleep(1);

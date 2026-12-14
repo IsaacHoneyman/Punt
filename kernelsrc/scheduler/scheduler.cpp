@@ -7,6 +7,7 @@
 #include "scheduler/task.hpp"
 #include "cpu/x86.hpp"
 #include "kernel/panic.hpp"
+#include "system_call_codes.h"
 #include "user/system_call.hpp"
 #include "user/user.hpp"
 
@@ -69,7 +70,7 @@ Task* Scheduler::spawn(Task::Fn *fn) {
     return t;
 }
 
-Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp) {
+Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp, bool waited) {
     u64 id, slot;
     {
         InterruptGuard g;
@@ -81,6 +82,7 @@ Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp) {
     t->space = space;
     t->userEntry = entry;
     t->userInitialRsp = initialRsp; 
+    t->waited = waited;
 
     if (!t->isValid()) { delete t; return nullptr; }
 
@@ -124,7 +126,6 @@ void Scheduler::yield() {
     }
     u64 toSpace = current->space ? current->space->getRootPhysical() : Paging::getKernelRootPhysical();
     if (toSpace != Paging::getCurrentRootPhysical()) Paging::setCurrentRootPhysical(toSpace);
-
     if (prev->space) FloatingPointUnit::save(prev->fpuState);
     if (current->space) FloatingPointUnit::restore(current->fpuState);
     switchTo(&prev->rsp, current->rsp);
@@ -146,8 +147,32 @@ void Scheduler::sleepUntil(u64 tick) {
     yield();
 }
 
-void Scheduler::exit() {
-    current->state = Task::State::Finished;
+i64 Scheduler::wait(u64 id) {
+    for (;;) {
+        {
+        InterruptGuard g;
+        bool found{false};
+        for (Task* t = current->next; t != current; t = t->next) {
+            if (t->id == id) {
+                if (t->state == Task::State::Zombie) {
+                    t->state = Task::State::Finished; // so can be freeded
+                    return t->exitCode;
+                }
+                found = true;
+                break;
+            }
+        }
+
+        if (!found) return PuntMissingPid;
+
+        }
+        sleep(10); // try again later
+    }
+}
+
+void Scheduler::exit(i64 code) {
+    current->exitCode = code;
+    current->state = current->waited ? Task::State::Zombie : Task::State::Finished;
     yield();
     Panic::panic("exit: resumed a finished task");
 }
@@ -160,6 +185,7 @@ Scheduler::Stats Scheduler::getSchedulerInfo() {
         if (cur->state == Task::State::Running) ++s.runningCount;
         else if (cur->state == Task::State::Ready) ++s.readyCount;
         else if (cur->state == Task::State::Sleeping) ++s.sleepingCount;
+        else if (cur->state == Task::State::Zombie) ++s.zombieCount;
         else ++s.finishedCount;
         cur = cur->next;
     }

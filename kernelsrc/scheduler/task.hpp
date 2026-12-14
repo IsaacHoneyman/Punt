@@ -11,7 +11,8 @@ struct Task {
         Ready,
         Running,
         Sleeping,
-        Finished
+        Finished,
+        Zombie
     };
 
     Task() = default; 
@@ -29,6 +30,9 @@ struct Task {
 
     u64 rsp{0}; // stack pointer
     Stack stack; // stack it owns
+
+    i64 exitCode{};
+    bool waited{false}; // someone wants it exit code before its freeded
 
     AddressSpace* space{nullptr};
     u64 userEntry{0}, userInitialRsp{0}; // only read once at start

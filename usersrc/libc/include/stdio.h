@@ -10,3 +10,5 @@ int vsnprintf(char* buf, size_t size, const char* fmt, va_list args);
 int vprintf(const char* fmt, va_list args);
 int putchar(int c);
 int puts(const char* s);
+
+int getchar(void);

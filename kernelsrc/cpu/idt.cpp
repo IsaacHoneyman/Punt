@@ -52,7 +52,7 @@ extern "C" void interruptHandler(InterruptFrame* frame) {
         Serial::writeF("Exception ", frame->vector, " from process ", Scheduler::getCurrent()->id, "\n");
         Panic::dump(*frame);
         Serial::writeF("Process ", Scheduler::getCurrent()->id, " killed\n");
-        Scheduler::exit();
+        Scheduler::exit(frame->vector + 128);
     }
 
     if (frame->vector == 3) { // breakpoint: dump to serial and carry on

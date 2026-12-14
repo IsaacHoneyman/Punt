@@ -12,6 +12,7 @@ namespace KernelConsole {
     void write(char c, bool accent=false);
     void write(const char* c, bool accent=false);
     void getInput(char (&out)[128]);
+    u64 readLine(char* out, u64 max, bool newLine = true);
     
     template<Writeable... T>
     void writeF(const T&... args) { Format::to([](char c) { write(c); }, args...); }

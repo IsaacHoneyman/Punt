@@ -1,6 +1,6 @@
 #pragma once
 #include <stddef.h>
-#include "bytes.h"
+#include "bytes.h" // IWYU pragma: export
 
 size_t strlen(const char* s);
 int strcmp(const char* a, const char* b);

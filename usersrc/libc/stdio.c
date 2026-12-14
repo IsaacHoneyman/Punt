@@ -309,3 +309,18 @@ int puts(const char* s) {
     if (write(1, s, strlen(s)) < 0 || write(1, "\n", 1) < 0) return EOF;
     return 0;
 }
+
+// --- Input ---
+
+static char inputBuffer[128];
+static size_t inputPos, inputLen;
+
+int getchar(void) {
+    if (inputPos == inputLen) {
+        ssize_t n = read(0, inputBuffer, sizeof inputBuffer);
+        if (n <= 0) return EOF;
+        inputPos = 0;
+        inputLen = (size_t)n;
+    }
+    return (unsigned char)inputBuffer[inputPos++];
+}

@@ -1,11 +1,14 @@
 #include "user/system_call.hpp"
 #include "cpu/gdt.hpp"
 #include "cpu/x86.hpp"
+#include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
 #include "kernel/console/kernel_console.hpp"
+#include "lib/util.hpp"
 #include "memory/memory_layout.hpp"
 #include "scheduler/scheduler.hpp"
 #include "system_call_codes.h"
+#include "bytes.h" // IWYU pragma: keep
 
 namespace {
 
@@ -23,13 +26,19 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
     switch (code) {
         case PuntExit:
             Serial::writeF("Program ", Scheduler::getCurrent()->id, " exited with code: ", frame->rdi, "\n");
-            Scheduler::exit(); break;
+            Scheduler::exit(frame->rdi); break;
         case PuntSleep:
             Scheduler::sleep(frame->rdi); break;
         case PuntYield:
             Scheduler::yield(); break;
         case PuntGetPid:
             frame->rax = Scheduler::getCurrent()->id; break;
+        case PuntGrowHeap:
+            frame->rax = Scheduler::getCurrent()->space->growHeap(frame->rdi);
+            break;
+        case PuntUptime:
+            frame->rax = PIntervalTimer::getTick();
+            break;
         case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
             if (fd != 1) { frame->rax = PuntBadFileDescriptor; break; }
@@ -40,9 +49,17 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = len;
             break;
         }
-        case PuntGrowHeap:
-            frame->rax = Scheduler::getCurrent()->space->growHeap(frame->rdi);
+        case PuntRead: {
+            u64 fd = frame->rdi, max = frame->rdx;
+            if (fd != 0) { frame->rax = PuntBadFileDescriptor; break; }
+            if (!isUser(frame->rsi, max)) { frame->rax = PuntBadAddress; break; }
+            if (max == 0) { frame->rax = 0; break; }
+            char buf[128];
+            u64 iLen = KernelConsole::readLine(buf, 128);
+            memcpy(reinterpret_cast<char*>(frame->rsi), buf, min(iLen, max));
+            frame->rax = min(iLen, max);
             break;
+        }
         default:
             frame->rax = PuntNoSystemCall; // error
     }
