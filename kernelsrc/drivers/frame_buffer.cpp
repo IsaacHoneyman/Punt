@@ -83,3 +83,8 @@ void FrameBuffer::drawRect(u64 x1, u64 y1, u64 x2, u64 y2, colour c){
         }
     }    
 }
+
+colour FrameBuffer::readPixel(u64 x, u64 y) const {
+    if (x >= width || y >= height) return colour{}; // default colour
+    return rowPtr(y)[x];
+}

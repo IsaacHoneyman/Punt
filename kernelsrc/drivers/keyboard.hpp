@@ -123,10 +123,10 @@ enum class Key : u8 {
     ContextMenu = 0xDD,  // E0 5D
 };
 
-struct KeyEvent { Key key; char symbol; bool pressed; bool shift, ctrl, alt; };
+struct Event { Key key; char symbol; bool pressed; bool shift, ctrl, alt; };
 
 void onEvent();
-[[nodiscard]] bool poll(KeyEvent& out);
+[[nodiscard]] bool poll(Event& out);
 
 bool pressed(Key key);
 bool shift();

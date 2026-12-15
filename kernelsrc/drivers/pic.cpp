@@ -28,8 +28,8 @@ void PInterruptController::init() {
     outBytePaused(MASTER_DATA, 0x01); // Normal x86 pc
     outBytePaused(SLAVE_DATA, 0x01);
 
-    outBytePaused(MASTER_DATA, 0xFC); // disable all but timer, keyboard
-    outBytePaused(SLAVE_DATA, 0xFF);
+    outBytePaused(MASTER_DATA, 0xF8); // disable all but timer, keyboard, cascade, mouse
+    outBytePaused(SLAVE_DATA, 0xEF);
 }
 
 void PInterruptController::sendEOI(u8 irq) {

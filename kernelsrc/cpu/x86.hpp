@@ -17,6 +17,10 @@ inline byte inByte(u16 port) {
     return ret;
 }
 
+inline void pause() { // hint that in busy wait cycle
+    asm volatile("pause");
+}
+
 [[noreturn]] inline void halt() {
     for (;;) asm volatile("cli; hlt");
 }

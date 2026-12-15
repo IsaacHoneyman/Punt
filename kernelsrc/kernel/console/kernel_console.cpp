@@ -3,6 +3,7 @@
 #include "drivers/font.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"
+#include "kernel/console/cursor.hpp"
 #include "lib/bytes.hpp"
 #include "lib/types.hpp"
 #include "lib/util.hpp"
@@ -45,6 +46,7 @@ struct {
 } // namespace
 
 void runPanic() {
+    Cursor::hide();
     c.x = 0; c.y = 0;
     c.background = fb->makeColourH(0x7F1D1D);
     c.text = fb->makeColourH(0xFEF2F2);
@@ -67,22 +69,28 @@ void init() {
 
 void clear() {
     InterruptGuard g; // stops interrupts for the duration of the function
+    Cursor::hide();
     fb->clearScreen(c.background);
     c.x = 0;
     c.y = 0;
+    Cursor::show();
 }
 
 void write(char ch, bool accent) {
     InterruptGuard g; // stops interrupts for the duration of the function
+    Cursor::hide();
     if (c.x >= c.width || ch == '\n') {
         c.newLine();
-        if (ch == '\n')
+        if (ch == '\n') {
+            Cursor::show();
             return;
+        }
     }
 
     fb->drawChar(ch, c.x * CELL_WIDTH, c.y * CELL_HEIGHT, 
         accent ? c.textAccent : c.text, c.background, CONSOLE_SCALE);
     ++c.x;
+    Cursor::show();
 }
 
 void write(const char* s, bool accent) {
@@ -101,7 +109,7 @@ u64 readLine(char *out, u64 max, bool newLine) {
 
     u64 cur{0};
     for (;;) {
-        Keyboard::KeyEvent e;
+        Keyboard::Event e;
         while (Keyboard::poll(e)) {
             if (e.pressed && e.symbol) {
                 if (e.key == Keyboard::Key::Backspace) { 

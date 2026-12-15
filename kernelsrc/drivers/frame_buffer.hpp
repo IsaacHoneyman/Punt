@@ -26,6 +26,7 @@ struct FrameBuffer {
     void drawString(const char* c, u64 x, u64 y, colour fg, colour bg, byte scale = 1);
     void clearScreen(colour c) { drawRect(0, 0, width, height, c); }
 
+    colour readPixel(u64 x, u64 y) const;
 private:
     volatile u32* rowPtr(u64 y) const {
         return reinterpret_cast<volatile u32*>(address + y * pitch);

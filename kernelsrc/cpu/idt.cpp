@@ -5,6 +5,7 @@
 #include "drivers/serial.hpp"
 #include "kernel/panic.hpp"
 #include "scheduler/scheduler.hpp"
+#include "drivers/mouse.hpp"
 
 namespace {
 
@@ -44,6 +45,7 @@ extern "C" void interruptHandler(InterruptFrame* frame) {
         switch (irq) {
             case 0: PIntervalTimer::onTick(); break;
             case 1: Keyboard::onEvent(); break;
+            case 12: Mouse::onEvent(); break;
         }
         return;
     }

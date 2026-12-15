@@ -3,7 +3,9 @@
 #include "cpu/idt.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "boot/limine/limine.h"
+#include "drivers/mouse.hpp"
 #include "filesystem/initrd.hpp"
+#include "kernel/console/cursor.hpp"
 #include "kernel/console/kernel_console.hpp"
 #include "kernel/console/shell.hpp"
 #include "drivers/pic.hpp"
@@ -62,6 +64,7 @@ extern "C" void kmain() {
     FloatingPointUnit::init();
     PInterruptController::init(); // init hardware interrupts
     PIntervalTimer::init(1000); // init clock, 1 tick = 1ms
+    Mouse::init();
 
     if (!limineFbRequest.response || limineFbRequest.response->framebuffer_count == 0)
         Panic::panic("Framebuffer missing");
@@ -72,12 +75,14 @@ extern "C" void kmain() {
 
     FrameBuffer::init(limineFbRequest.response->framebuffers[0]);
     KernelConsole::init(); // run debug console
+    Cursor::init();
 
     Memory::hhdmOffset = limineHhdmRequest.response->offset;
     PhysicalMemory::init(limineMemmapRequest.response);
     Paging::init(limineEaRequest.response, limineMemmapRequest.response);
     Heap::init();
     Scheduler::init();
+    Scheduler::spawn(Cursor::run);
     Paging::sealKernelHalf(); // no more pt4 kernel entries 
 
     SystemCall::init();

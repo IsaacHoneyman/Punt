@@ -1,5 +1,7 @@
 #include "kernel/tests/tests.hpp"
 #include "drivers/keyboard.hpp"
+#include "drivers/mouse.hpp"
+#include "kernel/console/kernel_console.hpp"
 #include "kernel/tests/common.hpp"
 #include "lib/string.hpp"
 #include "scheduler/scheduler.hpp"
@@ -12,8 +14,8 @@ void breakpoint() { asm volatile("int3"); }
 
 void logKeys() {
     respond("Logging keys, press Esc to stop\n");
+    Keyboard::Event e;
     for (bool done = false; !done;) {
-        Keyboard::KeyEvent e;
         while (Keyboard::poll(e)) {
             if (e.key == Keyboard::Key::Escape && e.pressed) { done = true; break; }
             KernelConsole::writeFAccent(Hex{static_cast<u8>(e.key), 2}, e.pressed ? " down " : " up   ",
@@ -21,6 +23,23 @@ void logKeys() {
                 e.shift ? " shift" : "", e.ctrl ? " ctrl" : "", e.alt ? " alt" : "", "\n");
         }
         if (!done) Scheduler::sleep(1);
+    }
+}
+
+void logMouse() {
+    respond("Logging mouse, press Esc to stop\n");
+    Mouse::Event e;
+    Keyboard::Event ke;
+    while (Mouse::poll(e)) continue; // clear buffer first
+    for (bool done = false; !done;) {
+        while (Mouse::poll(e)) {
+            KernelConsole::writeFAccent("left ", bool{e.left}, " | right ", bool{e.right}, " | middle ", bool{e.middle}, 
+            " | dx ", e.dx, " | dy ", e.dy, "\n");
+        }
+
+        while (Keyboard::poll(ke)) if (ke.key == Keyboard::Key::Escape && ke.pressed)
+            { done = true; break; }
+        Scheduler::sleep(1);
     }
 }
 
@@ -54,6 +73,7 @@ constexpr Test TESTS[] = {
     {"elfbad", Kind::Pass, elfRejectTest, "corrupted copies of libctest.elf (header, segments, entry) are all rejected"},
     {"growheap", Kind::Pass, growHeapTest, "heap starts after the program, grows by zeroed user pages, bad sizes rejected"},
     {"libctest", Kind::Pass, libcTest, "libctest.elf checks printf, string.h, malloc/free/realloc/calloc from ring 3"},
+    {"cursortest", Kind::Pass, cursorTest, "cursor draws, restores what was under it, clamps at the corners, survives console output"},
     {"pagefault", Kind::Fault, pageFault, "intentional page fault (panics)"},
     {"mempanic", Kind::Fault, memPanic, "performs a double free (panics)"},
     {"unmaptest", Kind::Fault, unmapTest, "check unmapping truly unmaps (should fault)"},
@@ -61,6 +81,7 @@ constexpr Test TESTS[] = {
     {"nxtest", Kind::Fault, nxTest, "check non executable data can't be executed (should fault)"},
     {"int3", Kind::Tool, breakpoint, "run a breakpoint (dumps registers to serial, carries on)"},
     {"keys", Kind::Tool, logKeys, "logs key presses until escape is pressed"},
+    {"mouse", Kind::Tool, logMouse, "logs mouse until escape is pressed"},
 };
 
 constexpr usize PASS_COUNT = []{

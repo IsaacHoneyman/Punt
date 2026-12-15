@@ -64,8 +64,6 @@ consteval KeyMap makeKeyMap() {
 
 inline constexpr KeyMap keymap = makeKeyMap();
 
-// Character for a key press, or 0 if it types nothing.
-// Caps Lock flips Shift for letters only, so Caps + Shift + a gives 'a'.
 constexpr char toChar(Keyboard::Key k, bool shift, bool caps) {
     u8 i = static_cast<u8>(k);
     char lower = keymap.normal[i];

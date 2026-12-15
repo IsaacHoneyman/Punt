@@ -14,7 +14,7 @@ u8 skip{0};
 bool down[256]{}; // keys currently down
 bool caps{false};
 
-bool feed(byte b, Keyboard::KeyEvent& out) {
+bool feed(byte b, Keyboard::Event& out) {
     if (skip > 0) {
         --skip;
         return false;
@@ -53,7 +53,7 @@ void Keyboard::onEvent() {
     (void)keyEvents.push(inByte(0x60));
 }
 
-bool Keyboard::poll(Keyboard::KeyEvent& out) {
+bool Keyboard::poll(Keyboard::Event& out) {
     byte b;
     while (keyEvents.pop(b))
         if (feed(b, out)) {

@@ -187,19 +187,81 @@ static void heapChecks(void) {
     for (int i = 0; i < 64; ++i) free(pool[i]);
 }
 
+static void parseCheck(const char* s, int base, long expected, int used, const char* what) {
+    char* end = (char*)1;
+    long v = strtol(s, &end, base);
+    check(v == expected && end == s + used, what);
+}
+
+static void numberChecks(void) {
+    parseCheck("42", 10, 42, 2, "strtol plain number");
+    parseCheck("  \t\n-17xyz", 10, -17, 7, "strtol skips whitespace, takes the sign, stops at junk");
+    parseCheck("+9", 10, 9, 2, "strtol explicit plus");
+    parseCheck("12\n", 10, 12, 2, "strtol stops at the newline");
+    parseCheck("ff", 16, 255, 2, "strtol hex lowercase");
+    parseCheck("7FzZ", 16, 127, 2, "strtol hex uppercase, stops at a letter past f");
+    parseCheck("1012", 2, 5, 3, "strtol base 2 stops at a digit too big for the base");
+    parseCheck("789", 8, 7, 1, "strtol base 8 stops at 8");
+    parseCheck("zz", 36, 1295, 2, "strtol base 36");
+    parseCheck("9223372036854775807", 10, INT64_MAX, 19, "strtol LONG_MAX");
+    parseCheck("-9223372036854775808", 10, INT64_MIN, 20, "strtol LONG_MIN");
+    parseCheck("", 10, 0, 0, "strtol empty: end stays at the start");
+    parseCheck("abc", 10, 0, 0, "strtol no digits: end stays at the start");
+    parseCheck("  -", 10, 0, 0, "strtol a lone sign isn't a number");
+    parseCheck(" +x", 10, 0, 0, "strtol sign then junk isn't a number");
+    check(strtol("123", NULL, 10) == 123, "strtol with a NULL end");
+
+    check(atoi("0") == 0 && atoi("-250") == -250 && atoi(" 31 apples") == 31, "atoi");
+    check(atoi("") == 0 && atoi("x") == 0, "atoi with no number gives 0");
+
+    int unseeded = rand();
+    srand(1);
+    check(rand() == unseeded, "unseeded rand matches srand(1)");
+    srand(12345);
+    int first[8];
+    for (int i = 0; i < 8; ++i) first[i] = rand();
+    srand(12345);
+    bool same = true;
+    for (int i = 0; i < 8; ++i) same &= rand() == first[i];
+    check(same, "the same seed repeats the sequence");
+    srand(54321);
+    check(rand() != first[0] || rand() != first[1], "a different seed gives a different sequence");
+    bool inRange = true, bothParities = false, highHalf = false;
+    int odd = 0, distinct = 0, prev = -1;
+    for (int i = 0; i < 1000; ++i) {
+        int r = rand();
+        inRange &= r >= 0 && r <= RAND_MAX;
+        odd += r & 1;
+        highHalf |= r > RAND_MAX / 2;
+        distinct += r != prev;
+        prev = r;
+    }
+    bothParities = odd > 400 && odd < 600;
+    check(inRange, "rand stays in 0..RAND_MAX");
+    check(bothParities && highHalf && distinct == 1000, "rand looks random (parity balanced, uses the high half)");
+}
+
 static void systemCallChecks(void) {
     check(getpid() > 0, "getpid");
     check(write(2, "x", 1) == PuntBadFileDescriptor, "write to fd 2 is rejected");
     check(write(1, (const void*)0xFFFF800000000000ull, 1) == PuntBadAddress, "write from a kernel address is rejected");
+    char in[4];
+    check(read(1, in, sizeof in) == PuntBadFileDescriptor, "read from fd 1 is rejected");
+    check(read(0, (void*)0xFFFF800000000000ull, 4) == PuntBadAddress, "read into a kernel address is rejected");
+    check(read(0, (void*)(0x800000000000ull - 2), 4) == PuntBadAddress, "read past the end of user space is rejected");
+    check(read(0, in, 0) == 0, "read of 0 bytes returns at once");
+    uint64_t before = uptime_ms();
     yield();
-    sleep_ms(1);
-    check(true, "yield and sleep_ms return");
+    sleep_ms(20);
+    uint64_t after = uptime_ms();
+    check(before > 0 && after >= before + 20 && after < before + 1000, "uptime_ms moves with sleep_ms");
 }
 
 int main(void) {
     printfChecks();
     stringChecks();
     heapChecks();
+    numberChecks();
     systemCallChecks();
     report.done = 1;
     if (report.failures) printf("libctest: %u of %u checks failed\n", (unsigned)report.failures, (unsigned)report.checks);

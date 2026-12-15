@@ -44,4 +44,6 @@ void elfRejectTest();
 void growHeapTest();
 void libcTest();
 
+void cursorTest();
+
 } // namespace Tests
