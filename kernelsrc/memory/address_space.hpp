@@ -1,5 +1,8 @@
 #pragma once
 #include "lib/types.hpp"
+#include "memory/memory_layout.hpp"
+
+namespace Shared { class MemoryObject; }
 
 class AddressSpace {
 public:
@@ -18,6 +21,9 @@ public:
 
     void setHeapStart(u64 start); // init empty heap
     i64 growHeap(u64 increment);
+
+    i64 mapShared(Shared::MemoryObject& region);
+    i64 unmapShared(u64 id);
 private:
     u64 *pt4Virt;
     u64 pt4Phys;
@@ -25,4 +31,7 @@ private:
     u64 heapStart{0};
     u64 heapEnd{0};
     u64 heapMapped{0}; // top of mapped heap
+
+    u64 sharedNext{SHARED_START};
+    struct { Shared::MemoryObject* region; u64 address; } sharedRegions[SHARED_REGION_CAP]{};
 };

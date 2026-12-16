@@ -59,7 +59,9 @@ void* Heap::alloc(u64 size) {
     InterruptGuard g; // stops interrupts for the duration of the function
     if (size == 0 || size >= HEAP_END - HEAP_START) return nullptr;
     size = (size + 15) & ~u64{15}; // align to 16 bytes (some computers need this)
+    Block* last = nullptr;
     for (Block* b = first(); inHeap(b); b = next(b)) {
+        last = b;
         if (!b->free) continue;
         while (inHeap(next(b)) && next(b)->free) b->size += sizeof(Block) + next(b)->size; // merge
         if (b->size < size) continue;
@@ -76,7 +78,7 @@ void* Heap::alloc(u64 size) {
         return dataOf(b);
     }
     
-    if (!grow(size + sizeof(Block))) return nullptr;
+    if (!grow(last && last->free ? size - last->size : size + sizeof(Block))) return nullptr;
     return alloc(size); // try again
 }
 

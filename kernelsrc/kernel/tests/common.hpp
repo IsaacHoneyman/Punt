@@ -42,6 +42,7 @@ void initrdRejectTest();
 void elfLoadTest();
 void elfRejectTest();
 void growHeapTest();
+void sharedMemoryTest();
 void libcTest();
 
 void cursorTest();

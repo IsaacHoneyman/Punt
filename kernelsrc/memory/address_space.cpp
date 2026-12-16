@@ -5,6 +5,7 @@
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
 #include "bytes.h" // IWYU pragma: keep
+#include "memory/shared.hpp"
 #include "system_call_codes.h"
 
 AddressSpace::AddressSpace() {
@@ -23,6 +24,10 @@ AddressSpace::~AddressSpace() {
 
     if (Paging::getCurrentRootPhysical() == pt4Phys)
         Panic::panic("Address Space: attempted to destruct active address space");
+
+    for (auto& mapping : sharedRegions) {
+        if (mapping.region) unmapShared(mapping.region->getId());
+    }
 
     auto freeTable = [](this auto& self, u64* table, int level, int first = 512) -> void {
         if (level == 0) {  // leaf page, i.e. actual code 
@@ -64,4 +69,46 @@ i64 AddressSpace::growHeap(u64 increment) {
     u64 old = heapEnd;
     heapEnd = newEnd;
     return old;
+}
+
+i64 AddressSpace::mapShared(Shared::MemoryObject& region) {
+    u64 addr = sharedNext, pc = region.getPageCount();
+    if (addr + pc * PAGE_SIZE > SHARED_END) return PuntNoMemory;
+    sharedNext += (pc + 1) * PAGE_SIZE; // extra guard page
+
+    int freeRegion{-1};
+    for (usize i{0}; i < SHARED_REGION_CAP; ++i) {
+        if (sharedRegions[i].region == &region) return PuntAlreadyMapped;
+        if (!sharedRegions[i].region && freeRegion == -1) freeRegion = i;
+    }
+    if (freeRegion == -1) return PuntTooMany;
+
+    for (usize i{0}; i < pc; ++i) {
+        if (!Paging::map(pt4Virt, addr + i * PAGE_SIZE, region.getFrame(i), 
+        Paging::ReadWrite | Paging::UserSupervisor | Paging::NoExecute)) {
+            for (usize j{0}; j < i; ++j) {
+                Paging::unmap(pt4Virt, addr + j * PAGE_SIZE);
+            }
+            return PuntNoMemory;
+        }
+    }
+
+    sharedRegions[freeRegion] = {&region, addr};
+    return addr;
+}
+
+i64 AddressSpace::unmapShared(u64 id) {
+    for (usize i{0}; i < SHARED_REGION_CAP; ++i) {
+        if (sharedRegions[i].region && sharedRegions[i].region->getId() == id) {
+            Shared::MemoryObject*& r = sharedRegions[i].region;
+            for (usize j{0}; j < r->getPageCount(); ++j) {
+                Paging::unmap(pt4Virt, sharedRegions[i].address + j * PAGE_SIZE);
+            }
+
+            Shared::release(r);
+            sharedRegions[i] = { nullptr, 0 }; 
+            return PuntNoError;
+        }
+    }
+    return PuntBadHandle;
 }

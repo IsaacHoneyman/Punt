@@ -257,12 +257,50 @@ static void systemCallChecks(void) {
     check(before > 0 && after >= before + 20 && after < before + 1000, "uptime_ms moves with sleep_ms");
 }
 
+static void sharedMemoryChecks(void) {
+    void* p = NULL;
+    int64_t id = share_create(3 * 4096 - 100, &p);
+    check(id > 0 && p != NULL && ((uintptr_t)p & 0xFFF) == 0, "share_create gives an id and a page-aligned address");
+    if (id <= 0 || !p) return;
+
+    unsigned char* bytes = p;
+    bool zeroed = true;
+    for (int i = 0; i < 3 * 4096; ++i) zeroed &= bytes[i] == 0;
+    check(zeroed, "a new region is zeroed");
+    memset(bytes, 0x5A, 3 * 4096);
+    bool kept = true;
+    for (int i = 0; i < 3 * 4096; ++i) kept &= bytes[i] == 0x5A;
+    check(kept, "all of a rounded-up region is writable");
+
+    void* p2 = NULL;
+    int64_t id2 = share_create(4096, &p2);
+    check(id2 > 0 && id2 != id, "a second region gets a new id");
+    check((unsigned char*)p2 == bytes + 4 * 4096, "the next region leaves an unmapped guard page");
+    check(share_unmap(id2) == PuntNoError, "share_unmap");
+
+    check(share_map(id) == PuntAlreadyMapped, "mapping a region twice is rejected");
+    check(share_map(0) == PuntBadHandle && share_map(id + 1000) == PuntBadHandle, "share_map rejects unknown ids");
+    check(share_unmap(id + 1000) == PuntBadHandle, "share_unmap rejects unknown ids");
+
+    void* q = (void*)1;
+    check(share_create(0, &q) < 0 && q == (void*)1, "share_create rejects size 0 and leaves the address alone");
+    check(share_create(4096, (void**)0xFFFF800000000000ull) == PuntBadAddress, "share_create won't write the address into the kernel");
+
+    check(share_unmap(id) == PuntNoError, "share_unmap of the first region");
+    check(share_unmap(id) == PuntBadHandle, "unmapping twice is rejected");
+    check(share_map(id) == PuntBadHandle, "a region freed with its last mapping can't be mapped again");
+
+    void* left = NULL;
+    check(share_create(2 * 4096, &left) > 0, "a region left mapped for exit to clean up");
+}
+
 int main(void) {
     printfChecks();
     stringChecks();
     heapChecks();
     numberChecks();
     systemCallChecks();
+    sharedMemoryChecks();
     report.done = 1;
     if (report.failures) printf("libctest: %u of %u checks failed\n", (unsigned)report.failures, (unsigned)report.checks);
     else printf("libctest: all %u checks pass\n", (unsigned)report.checks);

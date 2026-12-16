@@ -10,6 +10,7 @@
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
 #include "memory/physical.hpp"
+#include "memory/shared.hpp"
 #include "scheduler/scheduler.hpp"
 #include "scheduler/task.hpp"
 #include "user/elf.hpp"
@@ -513,6 +514,135 @@ void Tests::growHeapTest() {
     checkReaped("growheap", before);
 
     info("growheap: start after the program, old end returned, zeroed U/RW/NX pages, bad sizes rejected, PASS\n");
+}
+
+void Tests::sharedMemoryTest() {
+    auto fail = [](const char* what, u64 v) { Panic::panic("shmtest: ", what, " (", Hex{v}, ")"); };
+    constexpr u64 FLAGS = Paging::Present | Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute;
+    constexpr u64 PAGES = 3;
+
+    Snapshot before = takeSnapshot();
+
+    // one region shared by two address spaces, unmapped by hand
+    {
+        AddressSpace a, b;
+        if (!a.valid() || !b.valid()) fail("address space construction failed", 0);
+        u64* pa = a.getRootVirtual();
+        u64* pb = b.getRootVirtual();
+
+        u64 addrA{0};
+        i64 id = Shared::create(PAGES * PAGE_SIZE - 100, a, addrA);
+        if (id <= 0) fail("create failed", id);
+        if (addrA != SHARED_START) fail("first region not at SHARED_START", addrA);
+        Shared::MemoryObject* region = Shared::find(id);
+        if (!region) fail("find can't see a new region", id);
+        if (region->getPageCount() != PAGES) fail("size not rounded up to whole pages", region->getPageCount());
+        for (u64 i{0}; i < PAGES; ++i) {
+            u64 e = leafEntry(pa, addrA + i * PAGE_SIZE);
+            if ((e & FLAGS) != FLAGS) fail("page flags not P/U/RW/NX", e);
+            if ((e & ADDRESS_MASK) != region->getFrame(i)) fail("page not backed by the region's frame", i);
+            const u8* bytes = Memory::toVirtual<u8>(region->getFrame(i));
+            for (u64 j{0}; j < PAGE_SIZE; ++j)
+                if (bytes[j]) fail("frame not zeroed", i * PAGE_SIZE + j);
+        }
+        if (leafEntry(pa, addrA + PAGES * PAGE_SIZE) & Paging::Present) fail("guard page after the region mapped", 0);
+
+        u64 framesBefore = PhysicalMemory::getUsedFrames();
+        u64 addr2{0};
+        i64 id2 = Shared::create(PAGE_SIZE, a, addr2);
+        if (id2 <= 0 || id2 == id) fail("second create failed or reused an id", id2);
+        if (addr2 != SHARED_START + (PAGES + 1) * PAGE_SIZE) fail("second region doesn't leave one guard page", addr2);
+        if (a.unmapShared(id2) != PuntNoError) fail("unmapping the second region failed", id2);
+        if (Shared::find(id2)) fail("region still in the table after its only mapping went", id2);
+        if (PhysicalMemory::getUsedFrames() != framesBefore) fail("second region's frame not freed", PhysicalMemory::getUsedFrames() - framesBefore);
+
+        i64 addrB = Shared::map(id, b);
+        if (addrB != static_cast<i64>(SHARED_START)) fail("map into a fresh space not at SHARED_START", addrB);
+        for (u64 i{0}; i < PAGES; ++i)
+            if ((leafEntry(pb, addrB + i * PAGE_SIZE) & ADDRESS_MASK) != region->getFrame(i)) fail("second space sees a different frame", i);
+
+        u64 seenFirst, seenLast;
+        {
+            InterruptGuard g; // a preempt would come back on the kernel's cr3
+            u64 old = Paging::getCurrentRootPhysical();
+            Paging::setCurrentRootPhysical(a.getRootPhysical());
+            reinterpret_cast<volatile u64*>(addrA)[0] = 0xC0FFEE;
+            reinterpret_cast<volatile u64*>(addrA + PAGES * PAGE_SIZE)[-1] = 0xBEEF;
+            Paging::setCurrentRootPhysical(b.getRootPhysical());
+            seenFirst = reinterpret_cast<volatile u64*>(addrB)[0];
+            seenLast = reinterpret_cast<volatile u64*>(addrB + PAGES * PAGE_SIZE)[-1];
+            Paging::setCurrentRootPhysical(old);
+        }
+        if (seenFirst != 0xC0FFEE) fail("write in the first space not seen by the second", seenFirst);
+        if (seenLast != 0xBEEF) fail("write to the last byte not seen by the second", seenLast);
+
+        u64 dummy{0};
+        if (Shared::map(id, a) != PuntAlreadyMapped) fail("mapping a region twice in one space accepted", id);
+        if (Shared::map(0, b) != PuntBadHandle) fail("id 0 mapped", 0);
+        if (Shared::map(id + 1000, b) != PuntBadHandle) fail("unknown id mapped", id + 1000);
+        if (a.unmapShared(id + 1000) != PuntBadHandle) fail("unknown id unmapped", id + 1000);
+        if (Shared::create(0, a, dummy) >= 0) fail("size 0 accepted", 0);
+        if (Shared::create((u64{UINT16_MAX} + 1) * PAGE_SIZE, a, dummy) >= 0) fail("more pages than u16 accepted", 0);
+        if (Shared::create(~u64{0}, a, dummy) >= 0) fail("size that wraps when rounded accepted", 0);
+
+        if (a.unmapShared(id) != PuntNoError) fail("unmap from the first space failed", id);
+        if (leafEntry(pa, addrA) & Paging::Present) fail("page still mapped after unmap", addrA);
+        if (Shared::find(id) != region) fail("region freed while the second space still maps it", id);
+        if (*Memory::toVirtual<volatile u64>(region->getFrame(0)) != 0xC0FFEE) fail("data lost after the first unmap", 0);
+        if (a.unmapShared(id) != PuntBadHandle) fail("unmapping twice accepted", id);
+        if (b.unmapShared(id) != PuntNoError) fail("unmap from the second space failed", id);
+        if (Shared::find(id)) fail("region outlived its last mapping", id);
+        if (Shared::map(id, a) != PuntBadHandle) fail("freed region mapped again", id);
+    }
+
+    // a space destroyed with a region still mapped, in both orders
+    for (u64 order{0}; order < 2; ++order) {
+        AddressSpace* a = new AddressSpace;
+        AddressSpace* b = new AddressSpace;
+        if (!a->valid() || !b->valid()) fail("address space construction failed", order);
+        u64 addr{0};
+        i64 id = Shared::create(2 * PAGE_SIZE, *a, addr);
+        if (id <= 0) fail("create failed", id);
+        if (Shared::map(id, *b) < 0) fail("map failed", id);
+        Shared::MemoryObject* region = Shared::find(id);
+        *Memory::toVirtual<volatile u64>(region->getFrame(1)) = 0xFEED;
+
+        delete (order ? b : a);
+        if (Shared::find(id) != region) fail("region freed while still mapped elsewhere, order", order);
+        if (*Memory::toVirtual<volatile u64>(region->getFrame(1)) != 0xFEED) fail("data lost when a space died, order", order);
+        delete (order ? a : b);
+        if (Shared::find(id)) fail("region outlived both spaces, order", order);
+    }
+
+    // full table: create rejected, nothing left behind
+    {
+        AddressSpace a, b, c;
+        if (!a.valid() || !b.valid() || !c.valid()) fail("address space construction failed", 0);
+        u64 addr{0};
+        i64 warm = Shared::create(PAGE_SIZE, c, addr); // builds c's page tables so the failed create can't add frames
+        if (warm <= 0 || c.unmapShared(warm) != PuntNoError) fail("warm-up create/unmap failed", warm);
+
+        i64 ids[SHARED_REGION_CAP];
+        for (u64 i{0}; i < SHARED_REGION_CAP; ++i) {
+            ids[i] = Shared::create(PAGE_SIZE, i < SHARED_REGION_CAP / 2 ? a : b, addr);
+            if (ids[i] <= 0) fail("filling the table failed at", i);
+        }
+
+        u64 framesFull = PhysicalMemory::getUsedFrames();
+        u64 heapFull = Heap::getHeapInfo().usedBytes;
+        u64 next{SHARED_START + 2 * PAGE_SIZE};
+        if (Shared::create(PAGE_SIZE, c, addr) != PuntTooMany) fail("create into a full table not rejected", 0);
+        if (leafEntry(c.getRootVirtual(), next) & Paging::Present) fail("rejected region left mapped in its creator", next);
+        if (PhysicalMemory::getUsedFrames() != framesFull) fail("rejected region's frame leaked", PhysicalMemory::getUsedFrames() - framesFull);
+        if (Heap::getHeapInfo().usedBytes != heapFull) fail("rejected region's object leaked", Heap::getHeapInfo().usedBytes - heapFull);
+
+        if (a.unmapShared(ids[0]) != PuntNoError) fail("unmap from a full table failed", ids[0]);
+        i64 last = Shared::create(PAGE_SIZE, c, addr);
+        if (last <= 0) fail("create after freeing a slot failed", last);
+    } // all 64 regions go through the teardown path here
+
+    checkReaped("shmtest", before);
+    info("shmtest: shared between spaces, P/U/RW/NX zeroed pages, guard pages, refcounts, teardown both orders, full table, bad ids, PASS\n");
 }
 
 void Tests::libcTest() {

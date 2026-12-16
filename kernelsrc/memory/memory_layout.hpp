@@ -14,6 +14,9 @@ inline constexpr u64 HEAP_END = 0xFFFFEA0000000000; // pt4 index 468 (exclusive)
 inline constexpr u64 STACK_START = 0xFFFFF00000000000; // pt4 index 480
 inline constexpr u64 KERNEL_START = 0xFFFFFFFF80000000; // pt4 index 511
 inline constexpr u64 USER_END = 0x0000800000000000; // pt4 index 256 (exclusive)
+inline constexpr u64 SHARED_START = 0x0000008000000000; // pt4 index 1
+inline constexpr u64 SHARED_END = 0x0000010000000000; // pt4 index 2 (exclusive)
+inline constexpr u64 SHARED_REGION_CAP = 64;
 
 inline constexpr u64 USER_STACK_TOP = USER_END - PAGE_SIZE;
 inline constexpr u64 USER_STACK_SIZE = 16 * KIBI_BYTES;

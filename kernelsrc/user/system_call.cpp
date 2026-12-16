@@ -8,6 +8,7 @@
 #include "memory/memory_layout.hpp"
 #include "scheduler/scheduler.hpp"
 #include "system_call_codes.h"
+#include "memory/shared.hpp"
 #include "bytes.h" // IWYU pragma: keep
 
 namespace {
@@ -24,6 +25,7 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
     frame->rax = PuntNoError; // ran as expected (when no value is needed)
 
     switch (code) {
+        // Process 
         case PuntExit:
             Serial::writeF("Program ", Scheduler::getCurrent()->id, " exited with code: ", frame->rdi, "\n");
             Scheduler::exit(frame->rdi); break;
@@ -33,12 +35,10 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             Scheduler::yield(); break;
         case PuntGetPid:
             frame->rax = Scheduler::getCurrent()->id; break;
-        case PuntGrowHeap:
-            frame->rax = Scheduler::getCurrent()->space->growHeap(frame->rdi);
-            break;
         case PuntUptime:
             frame->rax = PIntervalTimer::getTick();
             break;
+        // File
         case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
             if (fd != 1) { frame->rax = PuntBadFileDescriptor; break; }
@@ -60,6 +60,23 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = min(iLen, max);
             break;
         }
+        // Memory
+        case PuntGrowHeap:
+            frame->rax = Scheduler::getCurrent()->space->growHeap(frame->rdi);
+            break;
+        case PuntShareCreate: {
+            u64 size{frame->rdi}, addrLoc{frame->rsi};
+            if (!isUser(addrLoc, sizeof(u64))) { frame->rax = PuntBadAddress; break; }
+            u64 addr;
+            i64 result = Shared::create(size, *Scheduler::getCurrent()->space, addr);
+            if (result >= 0) *reinterpret_cast<u64*>(addrLoc) = addr;
+            frame->rax = result;
+            break;
+        }
+        case PuntShareMap:
+            frame->rax = Shared::map(frame->rdi /* id */, *Scheduler::getCurrent()->space); break;
+        case PuntShareUnmap:
+            frame->rax = Scheduler::getCurrent()->space->unmapShared(frame->rdi /* id */); break;
         default:
             frame->rax = PuntNoSystemCall; // error
     }

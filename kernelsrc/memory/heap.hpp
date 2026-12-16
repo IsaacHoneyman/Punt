@@ -16,3 +16,5 @@ struct Stats {
 Stats getHeapInfo();
 
 }
+
+inline void* operator new(usize, void* p) noexcept { return p; }
