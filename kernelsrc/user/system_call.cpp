@@ -6,6 +6,7 @@
 #include "kernel/console/kernel_console.hpp"
 #include "lib/util.hpp"
 #include "memory/memory_layout.hpp"
+#include "memory/paging.hpp"
 #include "scheduler/scheduler.hpp"
 #include "system_call_codes.h"
 #include "memory/shared.hpp"
@@ -13,7 +14,22 @@
 
 namespace {
 
-bool isUser(u64 address, u64 len) { return address + len >= address && address + len <= USER_END; }
+constexpr u64 REQ_READ_FLAGS = Paging::Present | Paging::UserSupervisor;
+constexpr u64 REQ_WRITE_FLAGS = Paging::ReadWrite;
+
+bool isUser(u64 address, u64 len, bool writes) { 
+    if (!(address + len >= address && address + len <= USER_END)) return false;
+    if (len == 0) return true; // nothing touched
+
+    u64 reqFlags = REQ_READ_FLAGS;
+    if (writes) reqFlags |= REQ_WRITE_FLAGS;
+
+    for (u64 page{alignDown(address)}; page <= alignDown(address + len - 1); page += PAGE_SIZE) {
+        if ((Paging::flags(Scheduler::getCurrent()->space->getRootVirtual(), page) & reqFlags) != reqFlags)
+            return false;   
+    }
+    return true;
+}
 
 } // namespace
 
@@ -42,7 +58,7 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
         case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
             if (fd != 1) { frame->rax = PuntBadFileDescriptor; break; }
-            if (!isUser(frame->rsi, len)) { frame->rax = PuntBadAddress; break; }
+            if (!isUser(frame->rsi, len, false)) { frame->rax = PuntBadAddress; break; }
 
             char* buf = reinterpret_cast<char*>(frame->rsi);
             for (usize i{0}; i < len; ++i) KernelConsole::write(buf[i]);
@@ -52,7 +68,7 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
         case PuntRead: {
             u64 fd = frame->rdi, max = frame->rdx;
             if (fd != 0) { frame->rax = PuntBadFileDescriptor; break; }
-            if (!isUser(frame->rsi, max)) { frame->rax = PuntBadAddress; break; }
+            if (!isUser(frame->rsi, max, true)) { frame->rax = PuntBadAddress; break; }
             if (max == 0) { frame->rax = 0; break; }
             char buf[128];
             u64 iLen = KernelConsole::readLine(buf, 128);
@@ -66,7 +82,7 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             break;
         case PuntShareCreate: {
             u64 size{frame->rdi}, addrLoc{frame->rsi};
-            if (!isUser(addrLoc, sizeof(u64))) { frame->rax = PuntBadAddress; break; }
+            if (!isUser(addrLoc, sizeof(u64), true)) { frame->rax = PuntBadAddress; break; }
             u64 addr;
             i64 result = Shared::create(size, *Scheduler::getCurrent()->space, addr);
             if (result >= 0) *reinterpret_cast<u64*>(addrLoc) = addr;

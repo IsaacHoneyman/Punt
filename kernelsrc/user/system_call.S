@@ -11,16 +11,17 @@ systemCall:
     push rdi; push rsi; push rdx
     push r8; push r9;  push r10
 
+    sti
+
     mov rdi, rsp
     call systemCallDispatch // result in rax
 
     pop r10; pop r9;  pop r8
     pop rdx; pop rsi; pop rdi;
     pop rax; pop r11; pop rcx; 
-    add rsp, 8 // skip last pop, as user rsp loaded after cli
 
     cli
-    mov rsp, [systemCallUserRsp]
+    mov rsp, [rsp]
     sysretq
 
 .section .data

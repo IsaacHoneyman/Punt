@@ -17,13 +17,13 @@ Shared::MemoryObject* shared[SHARED_REGION_CAP]; // max of 64 (arbitry, can be u
 Shared::MemoryObject::MemoryObject(u64 size) {
     static u64 CURRENT_ID = 1;
 
-    if (u64 dpc; (dpc = alignUp(size) / PAGE_SIZE ) > UINT16_MAX) return;
+    if (u64 dpc; (dpc = alignUp(size) / PAGE_SIZE ) > UINT16_MAX || dpc == 0) return;
     else pageCount = dpc;
     frames = static_cast<u64*>(Heap::alloc(pageCount * sizeof(u64))); // prevent panic in user space
     if (!frames) return; // alloc failed
 
     for (usize i{0}; i < pageCount; ++i) {
-        if (!(frames[i] = PhysicalMemory::allocFrame())) {
+        if (!(frames[i] = PhysicalMemory::allocFrame(true))) {
             for (usize j{0}; j < i; ++j) {
                 PhysicalMemory::freeFrame(frames[j]); // cleanup
             }

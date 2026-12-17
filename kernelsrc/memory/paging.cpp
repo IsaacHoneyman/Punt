@@ -134,7 +134,7 @@ void Paging::init(limine_executable_address_response *ea, limine_memmap_response
 }
 
 [[nodiscard]] u64 Paging::mapNew(u64 *pt4, u64 virt, u64 flags) {
-    u64 frame = PhysicalMemory::allocFrame();
+    u64 frame = PhysicalMemory::allocFrame(flags & UserSupervisor);
     if (frame == 0) return 0;
     memset(Memory::toVirtual(frame), 0, FRAME_SIZE);
     if (!Paging::map(pt4, virt, frame, flags)) {
@@ -171,6 +171,22 @@ u64 Paging::translate(u64 *pt4, u64 virt) {
     u64& e = table[(virt >> PT_SHIFTS[3]) & 511];
     if (!(e & Flag::Present)) return 0;
     return (e & ADDRESS_MASK) | (virt & 0xFFF);
+}
+
+u64 Paging::flags(u64 *pt4, u64 virt) {
+    static constexpr u64 FLAG_AND_MASK = Present | ReadWrite | UserSupervisor; 
+    static constexpr u64 FLAG_OR_MASK = NoExecute;
+    u64 flags{FLAG_AND_MASK};
+    u64* table = pt4;
+
+    for (usize i{0}; i < 4; ++i) {
+        u16 index = (virt >> PT_SHIFTS[i] & 511);
+        flags &= (table[index] & FLAG_AND_MASK) | FLAG_OR_MASK;
+        flags |= (table[index] & FLAG_OR_MASK);
+        table = traverseTable(table, index, false, i==0, false);
+        if (!table) return 0;
+    }
+    return flags;
 }
 
 void Paging::setCurrentRootPhysical(u64 pt4) {

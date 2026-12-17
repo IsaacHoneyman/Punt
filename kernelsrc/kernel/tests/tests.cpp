@@ -67,6 +67,8 @@ constexpr Test TESTS[] = {
     {"syswrite", Kind::Pass, systemCallWriteTest, "write syscall prints and rejects bad fd / pointers"},
     {"userfault", Kind::Pass, userFaultTest, "faults in ring 3 kill the task, not the kernel"},
     {"ssetest", Kind::Pass, sseTest, "2 ring-3 tasks keep xmm0/xmm15/x87/MXCSR across 200 switches each, CR0/CR4 bits"},
+    {"sysrsp", Kind::Pass, systemCallStackTest, "2 ring-3 tasks with different rsp values yield 200 times each, rsp kept"},
+    {"sysptr", Kind::Pass, systemCallPointerTest, "write/read/share_create with unmapped, read-only and page-straddling buffers"},
     {"initrdtest", Kind::Pass, initrdTest, "initrd files: names, bounds, headers before the data, find/get"},
     {"initrdbad", Kind::Pass, initrdRejectTest, "corrupted copies of the initrd are rejected, edge cases accepted"},
     {"elftest", Kind::Pass, elfLoadTest, "loads libctest.elf: segment flags and bytes, stack, guard pages, frames back"},

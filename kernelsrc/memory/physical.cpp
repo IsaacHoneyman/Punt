@@ -74,8 +74,10 @@ void PhysicalMemory::init(limine_memmap_response *map) {
 }
 
 // Returns 0 upon failure
-u64 PhysicalMemory::allocFrame() {
+u64 PhysicalMemory::allocFrame(bool user) {
     InterruptGuard g; // stops interrupts for the duration of the function
+    if (user && totalFrames - usedFrames <= KERNEL_RESERVE_FRAMES) return 0;
+
     for (usize w{hint}; w < wordCount; ++w) {
         if (bitmap[w] == ~u64{0}) continue; // no free frame
         u64 bit = __builtin_ctzll(~bitmap[w]); // lowest 1 position

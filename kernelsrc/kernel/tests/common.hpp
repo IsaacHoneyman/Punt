@@ -37,6 +37,8 @@ void systemCallMiscTest();
 void systemCallWriteTest();
 void userFaultTest();
 void sseTest();
+void systemCallStackTest();
+void systemCallPointerTest();
 void initrdTest();
 void initrdRejectTest();
 void elfLoadTest();

@@ -7,7 +7,7 @@ namespace PhysicalMemory {
 
 void init(limine_memmap_response* map); 
 
-u64 allocFrame();
+u64 allocFrame(bool user = false);
 void freeFrame(u64 phys);
 
 u64 getTotalFrames();

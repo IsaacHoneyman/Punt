@@ -21,6 +21,7 @@ void init(limine_executable_address_response* ea, limine_memmap_response* map);
 [[nodiscard]] u64 mapNew(u64* pt4, u64 virt, u64 flags); // maps while creating a new frame
 u64 unmap(u64* pt4, u64 virt);
 u64 translate(u64* pt4, u64 virt);
+u64 flags(u64* pt4, u64 virt); // get flags of a given mapped entry
 
 void setCurrentRootPhysical(u64 root);
 u64 getCurrentRootPhysical();
