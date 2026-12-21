@@ -5,12 +5,12 @@
 #include "kernel/console/kernel_console.hpp"
 #include "kernel/tests/tests.hpp"
 #include "lib/string.hpp"
-#include "memory/address_space.hpp"
 #include "memory/heap.hpp"
-#include "memory/memory_layout.hpp"
 #include "memory/physical.hpp"
 #include "scheduler/scheduler.hpp"
+#include "system_call_codes.h"
 #include "user/elf.hpp"
+#include "user/user.hpp"
 
 namespace {
 
@@ -51,7 +51,8 @@ void displayScheduler() {
     Scheduler::Stats s = Scheduler::getSchedulerInfo();
     KernelConsole::writeFAccent(
         "tasks ", s.taskCount, " | running ", s.runningCount, " | ready ", s.readyCount, 
-        " | sleeping ", s.sleepingCount, " | finished ", s.finishedCount, " | zombie ", s.zombieCount, "\n");
+        " | sleeping ", s.sleepingCount, " | blocked ", s.blockedCount, " | finished ", s.finishedCount, 
+        " | zombie ", s.zombieCount, "\n");
 }
 
 void displayUptime() {
@@ -84,17 +85,15 @@ void listFiles() {
 
 void run(const char* args, usize argsLen) {
     if (argsLen == 0) { respond("usage: run <program>\n"); return; }
-    const Initrd::File* file = Initrd::find(args);
-    if (!file) { KernelConsole::writeFAccent("no program called '", args, "'\n"); return; }
-    AddressSpace* space = new AddressSpace;
-    if (!space->valid()) { delete space; respond("no memory for address space\n"); return; }
-    u64 entry = Elf::load(file->data, file->size, *space);
-    if (!entry) { delete space; respond("process load failed\n"); return; }
-    Task* t = Scheduler::spawnUser(space, entry, USER_STACK_TOP, true);
-    if (!t) { respond("spawn failed\n"); return; }
-    u64 pid = t->id;
+    i64 result = User::spawn(args, 0);
+    if (result == PuntNoProgram) { KernelConsole::writeFAccent("no program called '", args, "'\n"); return; }
+    if (result == PuntBadProgram) { respond("process load failed\n"); return; }
+    if (result < 0) { respond("no memory to spawn process\n"); return; }
+    u64 pid = static_cast<u64>(result);
     KernelConsole::writeFAccent("spawned process ", pid, "\n");
-    KernelConsole::writeFAccent("process ", pid, " exited with code ", Scheduler::wait(t->id), "\n");
+    i64 code;
+    if (Scheduler::wait(pid, Scheduler::getCurrent()->id, code) != PuntNoError) { respond("lost track of process\n"); return; }
+    KernelConsole::writeFAccent("process ", pid, " exited with code ", code, "\n");
 }
 
 // --- Command Interface ---

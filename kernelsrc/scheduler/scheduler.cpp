@@ -2,6 +2,8 @@
 #include "cpu/fpu.hpp"
 #include "cpu/gdt.hpp"
 #include "drivers/pic.hpp"
+#include "inter_process.h"
+#include "interprocess/inter_process.hpp"
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
 #include "scheduler/task.hpp"
@@ -26,7 +28,7 @@ u64 getSlotBase(u64 slot) { return STACK_START + slot * STACK_SLOT + (STACK_SLOT
 void onTick(u64 tick) {
     bool woke{false};
     for (Task* t = current->next; t != current; t = t->next) {
-        if (t->state == Task::State::Sleeping && t->wakeTick <= tick) {
+        if ((t->state == Task::State::Blocked || t->state == Task::State::Sleeping) && t->wakeTick <= tick) {
             t->state = Task::State::Ready;
             woke = true;
         }
@@ -70,7 +72,7 @@ Task* Scheduler::spawn(Task::Fn *fn) {
     return t;
 }
 
-Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp, bool waited) {
+Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp, bool waited, u64 parentId) {
     u64 id, slot;
     {
         InterruptGuard g;
@@ -83,9 +85,9 @@ Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp, bool 
     t->userEntry = entry;
     t->userInitialRsp = initialRsp; 
     t->waited = waited;
+    t->parentId = parentId;
 
     if (!t->isValid()) { delete t; return nullptr; }
-
     {
         InterruptGuard g;
         t->next = current->next;
@@ -93,6 +95,22 @@ Task* Scheduler::spawnUser(AddressSpace *space, u64 entry, u64 initialRsp, bool 
     }
 
     return t;
+}
+
+Task* Scheduler::find(u64 id) { // caller requires IG, hoare logic
+    InterruptGuard g;
+    Task* cur{current};
+    do {
+        if (cur->id == id) {
+            if (cur->state == Task::State::Zombie || cur->state == Task::State::Finished)
+                return nullptr; // task is done
+            return cur;
+        }
+        cur = cur->next;
+    }
+    while (cur != current);
+
+    return nullptr; // missing
 }
 
 void Scheduler::yield() {
@@ -135,7 +153,7 @@ Task* Scheduler::getCurrent() { return current; }
   
 void Scheduler::sleep(u64 ms) {
     u64 now = PIntervalTimer::getTick();
-    sleepUntil(now + ms);
+    sleepUntil((ms > PUNT_FOREVER - now) ? PUNT_FOREVER : now + ms);
 }
 
 void Scheduler::sleepUntil(u64 tick) {
@@ -147,16 +165,32 @@ void Scheduler::sleepUntil(u64 tick) {
     yield();
 }
 
-i64 Scheduler::wait(u64 id) {
+void Scheduler::block(u64 tick) {
+    InterruptGuard g;
+    current->wakeTick = tick;
+    current->state = Task::State::Blocked;
+    yield();
+}
+
+bool Scheduler::unblock(Task *task) { // caller requires IG. hoare logic
+    if (task->state == Task::State::Blocked) {
+        task->state = Task::State::Ready;
+        return true;
+    }
+    return false;
+}
+
+i64 Scheduler::wait(u64 id, u64 parentId, i64& code) {
     for (;;) {
         {
         InterruptGuard g;
         bool found{false};
         for (Task* t = current->next; t != current; t = t->next) {
-            if (t->id == id) {
+            if (t->id == id && t->parentId == parentId) {
                 if (t->state == Task::State::Zombie) {
                     t->state = Task::State::Finished; // so can be freeded
-                    return t->exitCode;
+                    code = t->exitCode;
+                    return PuntNoError;
                 }
                 found = true;
                 break;
@@ -171,6 +205,21 @@ i64 Scheduler::wait(u64 id) {
 }
 
 void Scheduler::exit(i64 code) {
+    InterruptGuard g;
+    if (current->parentId) {
+        PuntMessage msg{.senderPid = current->id, .type = PuntChildExited, .data = {current->id, (u64)code} };
+        InterProcess::send(current->parentId, msg);
+    }
+
+    for (Task* t = current->next; t != current; t = t->next) {
+        if (t->parentId == current->id) {
+            if (t->state == Task::State::Zombie) t->state = Task::State::Finished;
+            else t->waited = false;
+            
+            t->parentId = 0; // also kernel
+        }
+    }
+
     current->exitCode = code;
     current->state = current->waited ? Task::State::Zombie : Task::State::Finished;
     yield();
@@ -185,6 +234,7 @@ Scheduler::Stats Scheduler::getSchedulerInfo() {
         if (cur->state == Task::State::Running) ++s.runningCount;
         else if (cur->state == Task::State::Ready) ++s.readyCount;
         else if (cur->state == Task::State::Sleeping) ++s.sleepingCount;
+        else if (cur->state == Task::State::Blocked) ++s.blockedCount;
         else if (cur->state == Task::State::Zombie) ++s.zombieCount;
         else ++s.finishedCount;
         cur = cur->next;

@@ -1,5 +1,7 @@
 #pragma once
 #include "cpu/fpu.hpp"
+#include "inter_process.h"
+#include "lib/ring_buffer.hpp"
 #include "lib/types.hpp"
 #include "memory/address_space.hpp"
 #include "memory/stack.hpp"
@@ -11,6 +13,7 @@ struct Task {
         Ready,
         Running,
         Sleeping,
+        Blocked,
         Finished,
         Zombie
     };
@@ -36,6 +39,9 @@ struct Task {
 
     AddressSpace* space{nullptr};
     u64 userEntry{0}, userInitialRsp{0}; // only read once at start
+
+    u64 parentId{0};
+    RingBuffer<PuntMessage, 16> mailbox; // dont touch directly, requires interrupt guard
 
     Task* next{nullptr}; // circular task set
 

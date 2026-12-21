@@ -76,6 +76,7 @@ constexpr Test TESTS[] = {
     {"growheap", Kind::Pass, growHeapTest, "heap starts after the program, grows by zeroed user pages, bad sizes rejected"},
     {"shmtest", Kind::Pass, sharedMemoryTest, "region shared by two spaces, refcounts, teardown in both orders, full table, bad ids"},
     {"libctest", Kind::Pass, libcTest, "libctest.elf checks printf, string.h, malloc/free/realloc/calloc, shared memory from ring 3"},
+    {"ipctest", Kind::Pass, ipcTest, "ipctest.elf (and copies of itself as servers): mailboxes, timeouts, bad pointers, spawn, wait, ChildExited, grants, orphans"},
     {"cursortest", Kind::Pass, cursorTest, "cursor draws, restores what was under it, clamps at the corners, survives console output"},
     {"pagefault", Kind::Fault, pageFault, "intentional page fault (panics)"},
     {"mempanic", Kind::Fault, memPanic, "performs a double free (panics)"},

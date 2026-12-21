@@ -14,6 +14,7 @@
 #include "scheduler/scheduler.hpp"
 #include "scheduler/task.hpp"
 #include "user/elf.hpp"
+#include "user/user.hpp"
 #include "system_call_codes.h"
 
 namespace {
@@ -342,8 +343,8 @@ void Tests::systemCallPointerTest() {
 
     // runs each call below in order, storing its result in [1 + i], then [0] = 1 and spins
     static constexpr u8 code[] = {
-        0xBB, 0x00, 0x00, 0x80, 0x00, 0xC7, 0x83, 0xFC, 0x0F, 0x00, 0x00, 0x20,
-        0x20, 0x20, 0x20, 0xB8, 0x10, 0x00, 0x00, 0x00, 0xBF, 0x01, 0x00, 0x00,
+        0xBB, 0x00, 0x00, 0x80, 0x00, 0xC7, 0x83, 0xFC, 0x0F, 0x00, 0x00, 0x6F,
+        0x6B, 0x20, 0x20, 0xB8, 0x10, 0x00, 0x00, 0x00, 0xBF, 0x01, 0x00, 0x00,
         0x00, 0xBE, 0x00, 0x00, 0x90, 0x00, 0xBA, 0x04, 0x00, 0x00, 0x00, 0x0F,
         0x05, 0x48, 0x89, 0x43, 0x08, 0xB8, 0x10, 0x00, 0x00, 0x00, 0xBF, 0x01,
         0x00, 0x00, 0x00, 0xBE, 0xFE, 0x0F, 0x80, 0x00, 0xBA, 0x04, 0x00, 0x00,
@@ -384,7 +385,7 @@ void Tests::systemCallPointerTest() {
     };
 
     Snapshot before = takeSnapshot();
-    info("sysptr: 4 spaces and a newline below are its output\n");
+    respond(quiet ? "sysptr: \"ok\" below is its output\n" : "sysptr: expect \"ok\" once on the next line\n");
     UserProgram p = spawnUserProgram(code, sizeof(code));
     volatile u64* data = Memory::toVirtual<volatile u64>(p.dataFrame);
 
@@ -805,4 +806,27 @@ void Tests::libcTest() {
     if (failures) fail("checks failed, the first was check", firstFailure);
 
     info("libctest: ", checks, " libc checks from ring 3, PASS\n");
+}
+
+void Tests::ipcTest() {
+    auto fail = [](const char* what, i64 v) { Panic::panic("ipctest: ", what, " (", v, ")"); };
+
+    Snapshot before = takeSnapshot();
+    u64 self = Scheduler::getCurrent()->id;
+    i64 pid = User::spawn("ipctest.elf", self);
+    if (pid < 0) fail("spawning ipctest.elf failed", pid);
+
+    // find skips zombies, so this ends once the program has exited (wait alone has no timeout)
+    for (u64 waited{0}; Scheduler::find(pid); waited += 10) {
+        if (waited >= 10000) fail("ipctest.elf still running after 10 s", pid);
+        Scheduler::sleep(10);
+    }
+    i64 code;
+    if (Scheduler::wait(pid, self, code) != PuntNoError) fail("wait on ipctest.elf failed", pid);
+    if (!waitForExit(before.tasks, 6000)) fail("server tasks still alive: tasks now", Scheduler::getSchedulerInfo().taskCount);
+    checkKernelCr3("ipctest");
+    checkReaped("ipctest", before);
+    if (code <= 0) fail("checks failed, the first was check", -code);
+
+    info("ipctest: ", code, " IPC, spawn and wait checks from ring 3, PASS\n");
 }

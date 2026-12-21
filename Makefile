@@ -2,14 +2,14 @@ CXX := clang++-20
 CC  := clang-20
 LD  := ld.lld
 
-CXXFLAGS := --target=x86_64-elf -std=c++23 -O2 -g -Wall -Wextra \
+CXXFLAGS := --target=x86_64-elf -std=c++23 -O2 -g -Wall -Wextra -Wimplicit-fallthrough \
             -ffreestanding -fno-exceptions -fno-rtti -fno-stack-protector \
             -fno-threadsafe-statics -fno-pic -mno-red-zone \
             -mgeneral-regs-only -mcmodel=kernel -masm=intel -Ikernelsrc -Ishared
 # .S files: preprocessed then assembled (start each with .intel_syntax noprefix)
 ASFLAGS  := --target=x86_64-elf -g -Ikernelsrc
 # shared/*.c compiled for the kernel: C, but with the kernel's code model, no red zone and no SSE
-KERNEL_CFLAGS := --target=x86_64-elf -std=c23 -O2 -g -Wall -Wextra -ffreestanding -fno-stack-protector \
+KERNEL_CFLAGS := --target=x86_64-elf -std=c23 -O2 -g -Wall -Wextra -Wimplicit-fallthrough -ffreestanding -fno-stack-protector \
                  -fno-pic -mno-red-zone -mgeneral-regs-only -mcmodel=kernel -Ishared
 LDFLAGS  := -static -z max-page-size=0x1000 -T kernelsrc/kernel.ld
 
@@ -33,7 +33,7 @@ INITRD := build/initrd.tar
 # tasks have SSE), no -mno-red-zone (interrupts from ring 3 switch to the kernel stack, so the red zone
 # is safe)
 USER_ASFLAGS := --target=x86_64-elf -g
-USER_CFLAGS  := --target=x86_64-elf -std=c23 -O2 -g -Wall -Wextra -ffreestanding \
+USER_CFLAGS  := --target=x86_64-elf -std=c23 -O2 -g -Wall -Wextra -Wimplicit-fallthrough -ffreestanding \
                 -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables \
                 -Iusersrc/libc/include -Ishared
 USER_LDFLAGS := -static -z max-page-size=0x1000 --fatal-warnings -T usersrc/user.ld

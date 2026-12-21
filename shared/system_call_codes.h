@@ -9,6 +9,8 @@ typedef enum {
     PuntYield         = 0x02,
     PuntGetPid        = 0x03,
     PuntUptime        = 0x04,  
+    PuntSpawn         = 0x05,
+    PuntWait          = 0x06,
     // Files - 0x10 - 0x1F
     PuntWrite         = 0x10,
     PuntRead          = 0x11,
@@ -18,6 +20,9 @@ typedef enum {
     PuntShareMap      = 0x22,
     PuntShareUnmap    = 0x23,
     PuntShareGrant    = 0x24,
+    // IPC - 0x30 - 0x3F
+    PuntSend          = 0x30,
+    PuntReceive       = 0x31,
 } PuntSystemCode;
 
 typedef enum { // no type spec so supports old C versions
@@ -29,6 +34,11 @@ typedef enum { // no type spec so supports old C versions
     PuntTooMany           = -5,
     PuntBadHandle         = -6,
     PuntAlreadyMapped     = -7,
+    PuntMailboxFull       = -8,
+    PuntTimeout           = -9,
+    PuntBadType           = -10,
+    PuntNoProgram         = -11,
+    PuntBadProgram        = -12,
     PuntNoSystemCall      = -32768,
 } PuntError;
 

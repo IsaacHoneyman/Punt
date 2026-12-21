@@ -3,7 +3,10 @@
 #include "cpu/x86.hpp"
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
+#include "inter_process.h"
+#include "interprocess/inter_process.hpp"
 #include "kernel/console/kernel_console.hpp"
+#include "lib/types.hpp"
 #include "lib/util.hpp"
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
@@ -11,6 +14,7 @@
 #include "system_call_codes.h"
 #include "memory/shared.hpp"
 #include "bytes.h" // IWYU pragma: keep
+#include "user/user.hpp"
 
 namespace {
 
@@ -54,6 +58,21 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
         case PuntUptime:
             frame->rax = PIntervalTimer::getTick();
             break;
+        case PuntSpawn: {
+            u64 len{frame->rsi};
+            if (len == 0 || len > 64 || !isUser(frame->rdi, len, false)) { frame->rax = PuntBadAddress; break; }
+            char name[65]; name[len] = '\0';
+            memcpy(name, reinterpret_cast<char*>(frame->rdi), len);
+            frame->rax = User::spawn(name, Scheduler::getCurrent()->id);
+            break;
+        }
+        case PuntWait: { // u64 pid, i64* code
+            if (!isUser(frame->rsi, sizeof(i64), true)) { frame->rax = PuntBadAddress; break; }
+            i64 code;
+            frame->rax = Scheduler::wait(frame->rdi, Scheduler::getCurrent()->id, code);
+            if (frame->rax == PuntNoError) memcpy(reinterpret_cast<i64*>(frame->rsi), &code, sizeof(i64));
+            break;
+        }
         // File
         case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
@@ -95,6 +114,25 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = Scheduler::getCurrent()->space->unmapShared(frame->rdi /* id */); break;
         case PuntShareGrant:
             frame->rax = Shared::grant(frame->rdi /* id */, frame->rsi /* pid */); break;
+        // IPC
+        case PuntSend: {
+            u64 pid{frame->rdi};
+            if (!isUser(frame->rsi, sizeof(PuntMessage), false)) { frame->rax = PuntBadAddress; break; }
+            PuntMessage msg;
+            memcpy(&msg, reinterpret_cast<char*>(frame->rsi), sizeof(PuntMessage));
+            if (msg.type >= PUNT_IPC_CODES) {frame->rax = PuntBadType; break; } 
+            msg.senderPid = Scheduler::getCurrent()->id;
+            frame->rax = InterProcess::send(pid, msg);
+            break;
+        }
+        case PuntReceive: {
+            if (!isUser(frame->rdi, sizeof(PuntMessage), true)) { frame->rax = PuntBadAddress; break; }
+            PuntMessage msg;
+            i64 result = InterProcess::receive(msg, frame->rsi);
+            if (result == PuntNoError) memcpy(reinterpret_cast<char*>(frame->rdi), &msg, sizeof(PuntMessage));
+            frame->rax = result;
+            break;
+        }
         default:
             frame->rax = PuntNoSystemCall; // error
     }
