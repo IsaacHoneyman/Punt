@@ -9,3 +9,4 @@ void yield(void);
 int64_t share_create(uint64_t size, void** address);
 int64_t share_map(uint64_t id);
 int64_t share_unmap(uint64_t id);
+int64_t share_grant(uint64_t id, uint64_t pid);

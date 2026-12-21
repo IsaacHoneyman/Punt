@@ -93,6 +93,8 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = Shared::map(frame->rdi /* id */, *Scheduler::getCurrent()->space); break;
         case PuntShareUnmap:
             frame->rax = Scheduler::getCurrent()->space->unmapShared(frame->rdi /* id */); break;
+        case PuntShareGrant:
+            frame->rax = Shared::grant(frame->rdi /* id */, frame->rsi /* pid */); break;
         default:
             frame->rax = PuntNoSystemCall; // error
     }

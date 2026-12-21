@@ -46,6 +46,8 @@ bool validateSegment(const Elf::ProgramHeader& p, u64 size) {
     if (p.addressVirt < PAGE_SIZE) invalid(false, "segment in page 0");
     if (p.memSize > USER_STACK_BOTTOM || p.addressVirt > USER_STACK_BOTTOM - p.memSize) 
         invalid(false, "segment outside user space");
+    if (p.addressVirt < SHARED_END && p.addressVirt + p.memSize > SHARED_START)
+        invalid(false, "segment overlaps the shared memory window");
 
     return true;
 }

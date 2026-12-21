@@ -58,7 +58,8 @@ i64 AddressSpace::growHeap(u64 increment) {
     if (heapStart == 0) return PuntNoMemory; // no heap
     if (increment == 0) return heapEnd; // request for end heap
 
-    if (increment > USER_STACK_BOTTOM - PAGE_SIZE - heapEnd) return PuntNoMemory;
+    u64 limit = heapStart < SHARED_START ? SHARED_START - PAGE_SIZE : USER_STACK_BOTTOM - PAGE_SIZE; // never into shared
+    if (heapEnd > limit || increment > limit - heapEnd) return PuntNoMemory;
     u64 newEnd = heapEnd + increment;
     while (heapMapped < alignUp(newEnd)) {
         if (!Paging::mapNew(pt4Virt, heapMapped, Paging::UserSupervisor | Paging::ReadWrite | Paging::NoExecute))

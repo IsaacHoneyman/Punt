@@ -17,6 +17,7 @@ typedef enum {
     PuntShareCreate   = 0x21,
     PuntShareMap      = 0x22,
     PuntShareUnmap    = 0x23,
+    PuntShareGrant    = 0x24,
 } PuntSystemCode;
 
 typedef enum { // no type spec so supports old C versions

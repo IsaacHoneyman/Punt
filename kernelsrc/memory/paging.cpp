@@ -18,7 +18,7 @@ u64* traverseTable(u64* table, u16 index, bool create, bool pt4, bool user) {
 
         if (sealedKernelHalf && pt4 && index >= 256) Panic::panic("Paging: attempt to edit locked kernel pt4 | index: ", index);
 
-        u64 frame = PhysicalMemory::allocFrame();
+        u64 frame = PhysicalMemory::allocFrame(user); // user tables can't eat the kernel reserve
         if (frame == 0) return nullptr;
         memset(Memory::toVirtual<u64>(frame), 0, PAGE_SIZE); // zero out
         table[index] = frame | Paging::Flag::Present | Paging::Flag::ReadWrite;

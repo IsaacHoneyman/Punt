@@ -5,6 +5,8 @@
 #include "memory/memory_layout.hpp"
 #include "memory/physical.hpp"
 #include "memory/address_space.hpp"
+#include "scheduler/scheduler.hpp"
+#include "scheduler/task.hpp"
 #include "bytes.h" // IWYU pragma: keep
 #include "system_call_codes.h"
 
@@ -65,6 +67,7 @@ i64 Shared::create(u64 size, AddressSpace& space, u64& address) {
         return result;
     }
     region->aquire();
+    region->allowed[0] = Scheduler::getCurrent()->id;
 
     {
         InterruptGuard g;
@@ -84,11 +87,19 @@ i64 Shared::create(u64 size, AddressSpace& space, u64& address) {
 i64 Shared::map(u64 id, AddressSpace &space) {
     InterruptGuard g;
     MemoryObject* region = Shared::find(id);
-    if (!region) return PuntBadHandle;
+    if (!region || !region->mayMap(Scheduler::getCurrent()->id)) return PuntBadHandle; // same error: ids stay secret
     i64 result = space.mapShared(*region);
     if (result < 0) return result;
     region->aquire();
     return result;
+}
+
+i64 Shared::grant(u64 id, u64 pid) {
+    InterruptGuard g;
+    MemoryObject* region = Shared::find(id);
+    if (!region || region->allowed[0] != Scheduler::getCurrent()->id) return PuntBadHandle;
+    for (u64& p : region->allowed) if (p == pid || (p == 0 && pid != region->allowed[0])) { p = pid; return PuntNoError; }
+    return region->mayMap(pid) ? PuntNoError : PuntTooMany;
 }
 
 void Shared::release(MemoryObject *region) {
