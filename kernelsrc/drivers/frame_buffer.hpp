@@ -3,6 +3,7 @@
 #include "lib/types.hpp"
 
 struct limine_framebuffer;
+struct PuntDisplay;
 
 struct FrameBuffer {
     byte* address;
@@ -15,6 +16,9 @@ struct FrameBuffer {
 
     static void init(limine_framebuffer* lfb);
     static FrameBuffer& get();
+    bool tryClaim(u64 pid);
+    void freeClaim() { ownerPid = 0; }
+    bool claimed() const { return ownerPid; }
     
     colour makeColour(byte r, byte g, byte b) const;
     colour makeColourH(u32 hex) const;
@@ -28,6 +32,8 @@ struct FrameBuffer {
 
     colour readPixel(u64 x, u64 y) const;
 private:
+    u64 ownerPid{0}; // stored here, so if we want to expand too multiple monitor support we can
+    
     volatile u32* rowPtr(u64 y) const {
         return reinterpret_cast<volatile u32*>(address + y * pitch);
     }

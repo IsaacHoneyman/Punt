@@ -4,7 +4,8 @@
 #include "drivers/serial.hpp"
 #include "kernel/panic.hpp"
 #include "memory/hhdm.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 #include "memory/memory_layout.hpp"
 #include "memory/physical.hpp"
 
@@ -196,6 +197,7 @@ void Paging::setCurrentRootPhysical(u64 pt4) {
 }
 
 u64 Paging::getCurrentRootPhysical() { return currentPt4Phys; }
+u64* Paging::getCurrentRootVirtual() { return Memory::toVirtual<u64>(currentPt4Phys); }
 
 u64 Paging::getKernelRootPhysical() { return kernelPt4Phys; }
 u64* Paging::getKernelRootVirtual() { return kernelPt4; }

@@ -3,7 +3,8 @@
 #include "filesystem/initrd.hpp"
 #include "kernel/panic.hpp"
 #include "kernel/tests/common.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 #include "memory/address_space.hpp"
 #include "memory/heap.hpp"
 #include "memory/hhdm.hpp"
@@ -69,7 +70,7 @@ void checkKernelCr3(const char* test) {
 } // namespace
 
 void Tests::userTest() {
-    auto fail = [](const char* what, u64 v) { Panic::panic("usertest: ", what, " (", Hex{v}, ")"); };
+    auto fail = [](const char* what, u64 v) { Panic::panic("ring3test: ", what, " (", Hex{v}, ")"); };
 
     static constexpr u8 code[] = {
         0x48, 0xC7, 0xC3, 0x00, 0x00, 0x80, 0x00,
@@ -85,7 +86,7 @@ void Tests::userTest() {
     volatile u64* data = Memory::toVirtual<volatile u64>(p.dataFrame);
 
     Scheduler::sleep(50);
-    checkKernelCr3("usertest");
+    checkKernelCr3("ring3test");
     if ((data[0] & 0xFFFF) != Selector::USER_CODE) fail("user code saw cs", data[0]);
     if (data[2] != USER_DATA_VIRT + PAGE_SIZE) fail("user code started with rsp", data[2]);
 
@@ -100,7 +101,7 @@ void Tests::userTest() {
         InterruptGuard g;
         p.task->state = Task::State::Finished;
     }
-    checkReaped("usertest", before);
+    checkReaped("ring3test", before);
 
     info("usertest: PASS\n");
 }
@@ -436,11 +437,11 @@ bool waitForExit(u64 taskCount, u64 timeoutMs) {
     return false;
 }
 
-// libctest.elf is the fixture for the ELF tests: it is always in the initrd and has code, read-only
+// usertest.elf is the fixture for the ELF tests: it is always in the initrd and has code, read-only
 // and writable segments
 const Initrd::File* testProgram(const char* test) {
-    const Initrd::File* f = Initrd::find("libctest.elf");
-    if (!f) Panic::panic(test, ": libctest.elf missing from the initrd");
+    const Initrd::File* f = Initrd::find("usertest.elf");
+    if (!f) Panic::panic(test, ": usertest.elf missing from the initrd");
     return f;
 }
 
@@ -484,7 +485,7 @@ void Tests::elfLoadTest() {
                 if (actual != expected) fail("segment byte differs from file at", p.addressVirt + j);
             }
         }
-        if (!segments) fail("no load segments in libctest.elf", 0);
+        if (!segments) fail("no load segments in usertest.elf", 0);
 
         for (u64 page{USER_STACK_BOTTOM}; page < USER_STACK_TOP; page += PAGE_SIZE) {
             u64 e = leafEntry(pt4, page);
@@ -519,7 +520,7 @@ void Tests::elfRejectTest() {
         if (ph[i].flags & SEGMENT_EXECUTE) { if (code == ~u64{0}) code = i; }
         else if (other == ~u64{0}) other = i;
     }
-    if (code == ~u64{0} || other == ~u64{0}) fail("libctest.elf needs a code and a non-executable segment", h->progHeaderNum);
+    if (code == ~u64{0} || other == ~u64{0}) fail("usertest.elf needs a code and a non-executable segment", h->progHeaderNum);
 
     Snapshot before = takeSnapshot();
     {
@@ -762,71 +763,25 @@ void Tests::sharedMemoryTest() {
     info("shmtest: shared between spaces, P/U/RW/NX zeroed pages, guard pages, refcounts, teardown both orders, full table, bad ids, PASS\n");
 }
 
-void Tests::libcTest() {
-    auto fail = [](const char* what, u64 v) { Panic::panic("libctest: ", what, " (", v, ")"); };
-
-    const Initrd::File* f = Initrd::find("libctest.elf");
-    if (!f) fail("libctest.elf missing from the initrd", 0);
-    auto h = reinterpret_cast<const Elf::Header*>(f->data);
-    auto ph = reinterpret_cast<const Elf::ProgramHeader*>(f->data + h->progHeaderOffset);
-
-    // The program keeps its result in a global that starts with this magic. Find it in the writable
-    // segment's file bytes to learn its address, so the frame behind it can be read after the program exits.
-    struct Report {
-        char magic[8];
-        u32 done, checks, failures, firstFailure;
-    };
-    constexpr char MAGIC[8] = {'P', 'U', 'N', 'T', 'L', 'I', 'B', 'C'};
-    u64 reportVirt{0};
-    for (u64 i{0}; i < h->progHeaderNum && !reportVirt; ++i) {
-        const Elf::ProgramHeader& p = ph[i];
-        if (p.type != SEGMENT_LOAD || !(p.flags & SEGMENT_WRITE)) continue;
-        for (u64 j{0}; j + sizeof(Report) <= p.fileSize; j += 4)
-            if (memcmp(f->data + p.offset + j, MAGIC, sizeof(MAGIC)) == 0) { reportVirt = p.addressVirt + j; break; }
-    }
-    if (!reportVirt) fail("report global not found in libctest.elf", 0);
-
-    respond("libctest: libctest.elf's output is below\n");
-    Snapshot before = takeSnapshot();
-    AddressSpace* space = new AddressSpace;
-    if (!space->valid()) fail("address space construction failed", 0);
-    u64 entry = Elf::load(f->data, f->size, *space);
-    if (!entry) fail("load failed", 0);
-    u64 reportPhys = Paging::translate(space->getRootVirtual(), reportVirt);
-    if (!reportPhys || (reportPhys & (PAGE_SIZE - 1)) + sizeof(Report) > PAGE_SIZE) fail("report not on one mapped page", reportVirt);
-    volatile Report* report = Memory::toVirtual<volatile Report>(reportPhys);
-    if (!Scheduler::spawnUser(space, entry, USER_STACK_TOP)) fail("spawnUser failed", 0);
-
-    if (!waitForExit(before.tasks, 5000)) fail("libctest.elf still running after 5 s", 0);
-    // the frame was freed with the address space, but nothing has reused it yet (as with the other tests' data pages)
-    u32 done = report->done, checks = report->checks, failures = report->failures, firstFailure = report->firstFailure;
-    checkKernelCr3("libctest");
-    checkReaped("libctest", before);
-    if (done != 1) fail("program didn't finish its checks, reached check", checks);
-    if (failures) fail("checks failed, the first was check", firstFailure);
-
-    info("libctest: ", checks, " libc checks from ring 3, PASS\n");
-}
-
-void Tests::ipcTest() {
-    auto fail = [](const char* what, i64 v) { Panic::panic("ipctest: ", what, " (", v, ")"); };
+void Tests::ring3Test() {
+    auto fail = [](const char* what, i64 v) { Panic::panic("ring3test: ", what, " (", v, ")"); };
 
     Snapshot before = takeSnapshot();
     u64 self = Scheduler::getCurrent()->id;
-    i64 pid = User::spawn("ipctest.elf", self);
-    if (pid < 0) fail("spawning ipctest.elf failed", pid);
+    i64 pid = User::spawn("usertest.elf", self);
+    if (pid < 0) fail("spawning usertest.elf failed", pid);
 
     // find skips zombies, so this ends once the program has exited (wait alone has no timeout)
     for (u64 waited{0}; Scheduler::find(pid); waited += 10) {
-        if (waited >= 10000) fail("ipctest.elf still running after 10 s", pid);
+        if (waited >= 10000) fail("usertest.elf still running after 10 s", pid);
         Scheduler::sleep(10);
     }
     i64 code;
-    if (Scheduler::wait(pid, self, code) != PuntNoError) fail("wait on ipctest.elf failed", pid);
+    if (Scheduler::wait(pid, self, code) != PuntNoError) fail("wait on usertest.elf failed", pid);
     if (!waitForExit(before.tasks, 6000)) fail("server tasks still alive: tasks now", Scheduler::getSchedulerInfo().taskCount);
-    checkKernelCr3("ipctest");
-    checkReaped("ipctest", before);
+    checkKernelCr3("ring3test");
+    checkReaped("ring3test", before);
     if (code <= 0) fail("checks failed, the first was check", -code);
 
-    info("ipctest: ", code, " IPC, spawn and wait checks from ring 3, PASS\n");
+    info("ring3test: ", code, " libc, shared memory, IPC, spawn and wait checks from ring 3, PASS\n");
 }

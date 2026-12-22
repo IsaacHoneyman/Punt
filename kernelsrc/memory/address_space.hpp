@@ -22,6 +22,9 @@ public:
     void setHeapStart(u64 start); // init empty heap
     i64 growHeap(u64 increment);
 
+    i64 mapDisplay(u64 phys, u64 size);
+    bool isDisplayOwner() const { return displayPages != 0; }
+
     i64 mapShared(Shared::MemoryObject& region);
     i64 unmapShared(u64 id);
 private:
@@ -31,6 +34,8 @@ private:
     u64 heapStart{0};
     u64 heapEnd{0};
     u64 heapMapped{0}; // top of mapped heap
+
+    u64 displayPages{0};
 
     u64 sharedNext{SHARED_START};
     struct { Shared::MemoryObject* region; u64 address; } sharedRegions[SHARED_REGION_CAP]{};

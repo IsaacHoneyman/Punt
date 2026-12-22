@@ -1,7 +1,8 @@
 #include "drivers/frame_buffer.hpp"
+#include "cpu/x86.hpp"
+#include "display.h"
 #include "drivers/font.hpp"
 #include "boot/limine/limine.h"
-#include "drivers/serial.hpp"
 #include "kernel/panic.hpp"
 #include "lib/types.hpp"
 #include "lib/util.hpp"
@@ -30,6 +31,13 @@ void FrameBuffer::init(limine_framebuffer* lfb) {
     fb.redShift = lfb->red_mask_shift;
     fb.greenShift = lfb->green_mask_shift;
     fb.blueShift = lfb->blue_mask_shift;
+}
+
+bool FrameBuffer::tryClaim(u64 pid) {
+    InterruptGuard g;
+    if (ownerPid) return false; // some process already has it
+    ownerPid = pid;
+    return true;
 }
 
 colour FrameBuffer::makeColour(byte r, byte g, byte b) const {

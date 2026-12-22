@@ -4,7 +4,8 @@
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"
 #include "kernel/console/cursor.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 #include "lib/types.hpp"
 #include "lib/util.hpp"
 #include "scheduler/scheduler.hpp"
@@ -46,6 +47,7 @@ struct {
 } // namespace
 
 void runPanic() {
+    fb->freeClaim(); // force free
     Cursor::hide();
     c.x = 0; c.y = 0;
     c.background = fb->makeColourH(0x7F1D1D);
@@ -68,6 +70,7 @@ void init() {
 }
 
 void clear() {
+    if (fb->claimed()) return;
     InterruptGuard g; // stops interrupts for the duration of the function
     Cursor::hide();
     fb->clearScreen(c.background);
@@ -77,6 +80,8 @@ void clear() {
 }
 
 void write(char ch, bool accent) {
+    if (fb->claimed()) return;
+
     InterruptGuard g; // stops interrupts for the duration of the function
     Cursor::hide();
     if (c.x >= c.width || ch == '\n') {

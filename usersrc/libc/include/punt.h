@@ -1,6 +1,8 @@
 #pragma once
 #include <stdint.h>
-#include "inter_process.h"
+
+struct PuntMessage;
+struct PuntDisplay;
 
 void sleep_ms(uint64_t ms); 
 uint64_t uptime_ms(void);
@@ -12,8 +14,10 @@ int64_t share_map(uint64_t id);
 int64_t share_unmap(uint64_t id);
 int64_t share_grant(uint64_t id, uint64_t pid);
 
-int64_t ipc_send(uint64_t pid, const PuntMessage* m);
-int64_t ipc_receive(PuntMessage* m, uint64_t ms);
+int64_t ipc_send(uint64_t pid, const struct PuntMessage* m);
+int64_t ipc_receive(struct PuntMessage* m, uint64_t ms);
 
 int64_t spawn(const char* name);
 int64_t wait_pid(uint64_t pid, int64_t* code); // 0 or a PuntError, exit code in *code
+
+int64_t claim_display(struct PuntDisplay* d);

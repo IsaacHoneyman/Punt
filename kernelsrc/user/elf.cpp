@@ -1,6 +1,7 @@
 #include "user/elf.hpp"
 #include "drivers/serial.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 #include "memory/hhdm.hpp"
 #include "lib/util.hpp"
 #include "memory/memory_layout.hpp"

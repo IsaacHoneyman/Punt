@@ -23,6 +23,8 @@ typedef enum {
     // IPC - 0x30 - 0x3F
     PuntSend          = 0x30,
     PuntReceive       = 0x31,
+    // Graphic
+    PuntClaimDisplay  = 0x40
 } PuntSystemCode;
 
 typedef enum { // no type spec so supports old C versions

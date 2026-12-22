@@ -14,8 +14,10 @@ int64_t share_map(uint64_t id) { return system_call1(PuntShareMap, id); }
 int64_t share_unmap(uint64_t id) { return system_call1(PuntShareUnmap, id); }
 int64_t share_grant(uint64_t id, uint64_t pid) { return system_call2(PuntShareGrant, id, pid); }
 
-int64_t ipc_send(uint64_t pid, const PuntMessage *msg) { return system_call2(PuntSend, pid, (uint64_t)msg); }
-int64_t ipc_receive(PuntMessage *msg, uint64_t ms) { return system_call2(PuntReceive, (uint64_t)msg, ms); }
+int64_t ipc_send(uint64_t pid, const struct PuntMessage *msg) { return system_call2(PuntSend, pid, (uint64_t)msg); }
+int64_t ipc_receive(struct PuntMessage *msg, uint64_t ms) { return system_call2(PuntReceive, (uint64_t)msg, ms); }
 
 int64_t spawn(const char *name) { return system_call2(PuntSpawn, (uint64_t)name, strlen(name)); }
 int64_t wait_pid(uint64_t pid, int64_t *code) { return system_call2(PuntWait, pid, (uint64_t)code); }
+
+int64_t claim_display(struct PuntDisplay *d) { return system_call1(PuntClaimDisplay, (uint64_t)d); }

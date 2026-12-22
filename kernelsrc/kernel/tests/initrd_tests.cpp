@@ -3,7 +3,8 @@
 #include "filesystem/initrd.hpp"
 #include "kernel/panic.hpp"
 #include "kernel/tests/common.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 #include "lib/string.hpp"
 #include "memory/heap.hpp"
 #include "memory/memory_layout.hpp"
@@ -64,13 +65,13 @@ void Tests::initrdTest() {
         if (Initrd::find(f->name) != f) fail("find by name returned a different entry", i);
     }
 
-    const Initrd::File* program = Initrd::find("libctest.elf");
-    if (!program) fail("libctest.elf not found", 0);
-    if (memcmp(program->data, "\x7F" "ELF", 4) != 0) fail("libctest.elf data doesn't start with the ELF magic", 0);
-    if (!Elf::valid(program->data, program->size)) fail("libctest.elf is not a valid ELF", program->size);
+    const Initrd::File* program = Initrd::find("usertest.elf");
+    if (!program) fail("usertest.elf not found", 0);
+    if (memcmp(program->data, "\x7F" "ELF", 4) != 0) fail("usertest.elf data doesn't start with the ELF magic", 0);
+    if (!Elf::valid(program->data, program->size)) fail("usertest.elf is not a valid ELF", program->size);
 
     if (Initrd::find("nope")) fail("found a file that doesn't exist", 0);
-    if (Initrd::find("libctest")) fail("find matched a name prefix", 0);
+    if (Initrd::find("usertest")) fail("find matched a name prefix", 0);
     if (Initrd::find("")) fail("find matched the empty name", 0);
 
     info("initrdtest: ", n, " files, names, bounds, headers and lookups correct, PASS\n");
@@ -131,7 +132,7 @@ void Tests::initrdRejectTest() {
     checked += 2;
     Heap::free(many);
 
-    if (Initrd::count() != liveCount || !Initrd::find("libctest.elf")) fail("valid changed the loaded file list", Initrd::count());
+    if (Initrd::count() != liveCount || !Initrd::find("usertest.elf")) fail("valid changed the loaded file list", Initrd::count());
 
     info("initrdbad: ", checked, " archives accepted or rejected correctly, file list untouched, PASS\n");
 }

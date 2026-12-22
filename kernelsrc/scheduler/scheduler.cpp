@@ -1,9 +1,11 @@
 #include "scheduler/scheduler.hpp"
 #include "cpu/fpu.hpp"
 #include "cpu/gdt.hpp"
+#include "drivers/frame_buffer.hpp"
 #include "drivers/pic.hpp"
 #include "inter_process.h"
 #include "interprocess/inter_process.hpp"
+#include "kernel/console/kernel_console.hpp"
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
 #include "scheduler/task.hpp"
@@ -218,6 +220,11 @@ void Scheduler::exit(i64 code) {
             
             t->parentId = 0; // also kernel
         }
+    }
+
+    if (current->space && current->space->isDisplayOwner()) {
+        FrameBuffer::get().freeClaim();
+        KernelConsole::clear(); // bring us back to kernel, so system can be recovered
     }
 
     current->exitCode = code;

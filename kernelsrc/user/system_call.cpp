@@ -1,6 +1,9 @@
 #include "user/system_call.hpp"
 #include "cpu/gdt.hpp"
 #include "cpu/x86.hpp"
+#include "display.h"
+#include "drivers/frame_buffer.hpp"
+#include "memory/hhdm.hpp"
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
 #include "inter_process.h"
@@ -131,6 +134,21 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             i64 result = InterProcess::receive(msg, frame->rsi);
             if (result == PuntNoError) memcpy(reinterpret_cast<char*>(frame->rdi), &msg, sizeof(PuntMessage));
             frame->rax = result;
+            break;
+        }
+        // Graphics
+        case PuntClaimDisplay: {
+            if (!isUser(frame->rdi, sizeof(PuntDisplay), true)) { frame->rax = PuntBadAddress; break; }
+            FrameBuffer& buf = FrameBuffer::get();
+            if (!buf.tryClaim(Scheduler::getCurrent()->id)) { frame->rax = PuntTooMany; break; }
+            frame->rax = Scheduler::getCurrent()->space->mapDisplay(Memory::toPhysical(buf.address), buf.pitch * buf.height);
+            if (frame->rax < 0) {
+                buf.freeClaim();
+                break;
+            }
+            PuntDisplay d{ (u64)frame->rax, buf.width, buf.height, buf.pitch };
+            memcpy(reinterpret_cast<char *>(frame->rdi), &d, sizeof(PuntDisplay));
+            frame->rax = PuntNoError;
             break;
         }
         default:

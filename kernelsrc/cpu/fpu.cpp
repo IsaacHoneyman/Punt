@@ -1,6 +1,7 @@
 #include "cpu/fpu.hpp"
 #include "lib/types.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 
 void FloatingPointUnit::init() {
     u64 cr0, cr4;

@@ -17,6 +17,8 @@ inline constexpr u64 USER_END = 0x0000800000000000; // pt4 index 256 (exclusive)
 inline constexpr u64 SHARED_START = 0x0000008000000000; // pt4 index 1
 inline constexpr u64 SHARED_END = 0x0000010000000000; // pt4 index 2 (exclusive)
 inline constexpr u64 SHARED_REGION_CAP = 64;
+inline constexpr u64 DISPLAY_SIZE = KIBI_BYTES * KIBI_BYTES * KIBI_BYTES;
+inline constexpr u64 DISPLAY_START = SHARED_END - DISPLAY_SIZE;
 inline constexpr u64 KERNEL_RESERVE_FRAMES = 1024; // 4 mib, so kernel can't panic trying to grab memory
 
 inline constexpr u64 USER_STACK_TOP = USER_END - PAGE_SIZE;

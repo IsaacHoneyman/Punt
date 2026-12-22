@@ -25,6 +25,7 @@ u64 flags(u64* pt4, u64 virt); // get flags of a given mapped entry
 
 void setCurrentRootPhysical(u64 root);
 u64 getCurrentRootPhysical();
+u64* getCurrentRootVirtual(); 
 
 u64 getKernelRootPhysical();
 u64* getKernelRootVirtual();

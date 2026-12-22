@@ -45,8 +45,7 @@ void elfLoadTest();
 void elfRejectTest();
 void growHeapTest();
 void sharedMemoryTest();
-void libcTest();
-void ipcTest();
+void ring3Test();
 
 void cursorTest();
 

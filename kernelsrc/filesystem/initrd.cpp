@@ -1,7 +1,8 @@
 #include "filesystem/initrd.hpp"
 #include "boot/module.hpp"
 #include "drivers/serial.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 #include "boot/limine/limine.h"
 #include "lib/string.hpp"
 #include "memory/memory_layout.hpp"

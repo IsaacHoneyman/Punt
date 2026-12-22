@@ -1,6 +1,7 @@
 #include "kernel/panic.hpp"
 #include "kernel/tests/common.hpp"
-#include "lib/bytes.hpp"
+#include "bytes.h" // IWYU pragma: export
+
 #include "memory/address_space.hpp"
 #include "memory/heap.hpp"
 #include "memory/hhdm.hpp"
