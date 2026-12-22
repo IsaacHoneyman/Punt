@@ -21,7 +21,7 @@ int main(void) {
 
     for (uint32_t y = 0; y < 256; ++y) {
         for (uint32_t x = 0; x < 256; ++x) {
-            pixels[y * 256 + x] = rgb(x, y, 0);
+            pixels[y * 256 + x] = rgb(24 + x / 8, 20 + y / 16, 56 + (x + y) / 8);
         }
     }
 

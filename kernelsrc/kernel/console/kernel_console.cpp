@@ -3,7 +3,6 @@
 #include "drivers/font.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"
-#include "kernel/console/cursor.hpp"
 #include "bytes.h" // IWYU pragma: export
 
 #include "lib/types.hpp"
@@ -48,7 +47,6 @@ struct {
 
 void runPanic() {
     fb->freeClaim(); // force free
-    Cursor::hide();
     c.x = 0; c.y = 0;
     c.background = fb->makeColourH(0x7F1D1D);
     c.text = fb->makeColourH(0xFEF2F2);
@@ -70,24 +68,20 @@ void init() {
 }
 
 void clear() {
-    if (fb->claimed()) return;
+    if (fb->getOwnerPid()) return;
     InterruptGuard g; // stops interrupts for the duration of the function
-    Cursor::hide();
     fb->clearScreen(c.background);
     c.x = 0;
     c.y = 0;
-    Cursor::show();
 }
 
 void write(char ch, bool accent) {
-    if (fb->claimed()) return;
+    if (fb->getOwnerPid()) return;
 
     InterruptGuard g; // stops interrupts for the duration of the function
-    Cursor::hide();
     if (c.x >= c.width || ch == '\n') {
         c.newLine();
         if (ch == '\n') {
-            Cursor::show();
             return;
         }
     }
@@ -95,7 +89,6 @@ void write(char ch, bool accent) {
     fb->drawChar(ch, c.x * CELL_WIDTH, c.y * CELL_HEIGHT, 
         accent ? c.textAccent : c.text, c.background, CONSOLE_SCALE);
     ++c.x;
-    Cursor::show();
 }
 
 void write(const char* s, bool accent) {

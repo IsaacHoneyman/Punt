@@ -18,7 +18,7 @@ struct FrameBuffer {
     static FrameBuffer& get();
     bool tryClaim(u64 pid);
     void freeClaim() { ownerPid = 0; }
-    bool claimed() const { return ownerPid; }
+    uint64_t getOwnerPid() const { return ownerPid; }
     
     colour makeColour(byte r, byte g, byte b) const;
     colour makeColourH(u32 hex) const;

@@ -47,6 +47,4 @@ void growHeapTest();
 void sharedMemoryTest();
 void ring3Test();
 
-void cursorTest();
-
 } // namespace Tests
