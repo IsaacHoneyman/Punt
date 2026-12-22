@@ -41,6 +41,8 @@ typedef enum { // no type spec so supports old C versions
     PuntBadType           = -10,
     PuntNoProgram         = -11,
     PuntBadProgram        = -12,
+    PuntBadArguments      = -13,
+    PuntScaredAndAlone    = -14,
     PuntNoSystemCall      = -32768,
 } PuntError;
 

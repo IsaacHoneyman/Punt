@@ -475,8 +475,8 @@ static void echoChecks(void) {
     m = msg(Quit, 0);
     check(ipc_send(echo, &m) == PuntNoError, "tell the server to quit");
     check(expect(&r, PuntChildExited), "ChildExited arrives when the server quits");
-    check(r.senderPid == (uint64_t)echo && r.data[0] == (uint64_t)echo && (int64_t)r.data[1] == 68,
-          "ChildExited names the child and carries its exit code");
+    check(r.senderPid == 0 && r.data[0] == (uint64_t)echo && (int64_t)r.data[1] == 68,
+          "ChildExited comes from the kernel (sender 0), names the child and carries its exit code");
     check(wait_pid(echo, &code) == PuntNoError && code == 68, "wait_pid collects the exit code");
     check(wait_pid(echo, &code) == PuntMissingPid, "a second wait on the same child fails");
 }

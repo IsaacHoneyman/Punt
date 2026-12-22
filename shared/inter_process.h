@@ -5,7 +5,7 @@
 #define PUNT_IPC_CODES 0x10000 // inclusive
 
 typedef enum {
-    PuntChildExited = PUNT_IPC_CODES,
+    PuntChildExited = PUNT_IPC_CODES, // [Child PID, Child Exit Code, Unused, Unused]
 } PuntIPC;
 
 typedef struct PuntMessage { // tag for forward decls

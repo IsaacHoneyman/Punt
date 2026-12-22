@@ -20,4 +20,4 @@ int64_t ipc_receive(struct PuntMessage *msg, uint64_t ms) { return system_call2(
 int64_t spawn(const char *name) { return system_call2(PuntSpawn, (uint64_t)name, strlen(name)); }
 int64_t wait_pid(uint64_t pid, int64_t *code) { return system_call2(PuntWait, pid, (uint64_t)code); }
 
-int64_t claim_display(struct PuntDisplay *d) { return system_call1(PuntClaimDisplay, (uint64_t)d); }
+int64_t claim_display(struct PuntDisplay *display) { return system_call1(PuntClaimDisplay, (uint64_t)display); }

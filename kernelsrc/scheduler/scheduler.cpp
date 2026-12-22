@@ -209,7 +209,7 @@ i64 Scheduler::wait(u64 id, u64 parentId, i64& code) {
 void Scheduler::exit(i64 code) {
     InterruptGuard g;
     if (current->parentId) {
-        PuntMessage msg{.senderPid = current->id, .type = PuntChildExited, .data = {current->id, (u64)code} };
+        PuntMessage msg{.senderPid = 0, .type = PuntChildExited, .data = {current->id, (u64)code} };
         InterProcess::send(current->parentId, msg);
     }
 
