@@ -11,28 +11,10 @@
 #include <stdlib.h>
 #include <util.h>
 
-static constexpr char ARROW[12][9] = { // to draw arrow
-    "X.......",
-    "XX......",
-    "XoX.....",
-    "XooX....",
-    "XoooX...",
-    "XooooX..",
-    "XoooooX.",
-    "XooooooX",
-    "XoooXXXX",
-    "XoXooX..",
-    "XX.XooX.",
-    "....XX..",
-};
-
-
 static constexpr colour DESKTOP       = 0x12101F;
 static constexpr colour TITLE_BAR     = 0x1C1A2E;
 static constexpr colour WINDOW_EDGE   = 0x37335A;
 static constexpr colour WINDOW_FOCUSED_EDGE = 0x8B7FD6;
-static constexpr colour ARROW_FILL    = 0xFFC46B;
-static constexpr colour ARROW_OUTLINE = 0x2A1240;
 static constexpr colour CLOSE_BUTTON  = 0xE0567A;
 
 static uint32_t* buffer;

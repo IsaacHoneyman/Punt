@@ -33,10 +33,10 @@ INITRD := build/initrd.tar
 # tasks have SSE), no -mno-red-zone (interrupts from ring 3 switch to the kernel stack, so the red zone
 # is safe)
 USER_ASFLAGS := --target=x86_64-elf -g
-USER_CFLAGS  := --target=x86_64-elf -std=c23 -O2 -g -Wall -Wextra -Wimplicit-fallthrough -ffreestanding \
+USER_CFLAGS  := --target=x86_64-elf -ffunction-sections -fdata-sections -std=c23 -O2 -g -Wall -Wextra -Wimplicit-fallthrough -ffreestanding \
                 -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables \
                 -Iusersrc/libc/include -Ishared
-USER_LDFLAGS := -static -z max-page-size=0x1000 --fatal-warnings -T usersrc/user.ld
+USER_LDFLAGS := -static --gc-sections -z max-page-size=0x1000 --fatal-warnings -T usersrc/user.ld
 USER_PROGS   := $(filter-out libc,$(patsubst usersrc/%/,%,$(wildcard usersrc/*/)))
 USER_SRCS    := $(shell find usersrc -name '*.S' -o -name '*.c')
 USER_OBJS    := $(USER_SRCS:usersrc/%=build/usersrc/%.o)
