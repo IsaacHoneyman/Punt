@@ -184,7 +184,6 @@ bool Scheduler::unblock(Task *task) { // caller requires IG. hoare logic
 
 i64 Scheduler::wait(u64 id, u64 parentId, i64& code) {
     for (;;) {
-        {
         InterruptGuard g;
         bool found{false};
         for (Task* t = current->next; t != current; t = t->next) {
@@ -194,15 +193,14 @@ i64 Scheduler::wait(u64 id, u64 parentId, i64& code) {
                     code = t->exitCode;
                     return PuntNoError;
                 }
-                found = true;
+                found = t->state != Task::State::Finished;
                 break;
             }
         }
 
         if (!found) return PuntMissingPid;
 
-        }
-        sleep(10); // try again later
+        Scheduler::block(PUNT_FOREVER); // block until the child is a zombie
     }
 }
 
@@ -221,6 +219,8 @@ void Scheduler::exit(i64 code) {
             t->parentId = 0; // also kernel
         }
     }
+
+    if (Task* parent = find(current->parentId)) unblock(parent);
 
     if (current->space && current->space->isDisplayOwner()) {
         FrameBuffer::get().freeClaim();

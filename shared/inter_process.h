@@ -4,6 +4,14 @@
 #define PUNT_FOREVER UINT64_MAX
 #define PUNT_IPC_CODES 0x10000 // inclusive
 
+#define PUNT_MOD_SHIFT 1
+#define PUNT_MOD_CTRL  2
+#define PUNT_MOD_ALT   4
+
+#define PUNT_MOUSE_LEFT   1
+#define PUNT_MOUSE_RIGHT  2
+#define PUNT_MOUSE_MIDDLE 4
+
 typedef enum {
     PuntChildExited = PUNT_IPC_CODES,     // [Child PID, Child Exit Code, Unused, Unused]
     PuntKeyEvent    = PUNT_IPC_CODES + 1, // [Key, Symbol, Pressed, Modifiers]

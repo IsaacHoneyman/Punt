@@ -1,20 +1,33 @@
 #pragma once
+#include "cursor.h"
 #include "inter_process.h"
 #include <stdint.h>
 
 static constexpr uint64_t MAX_WINDOW_COUNT = 32;
+static constexpr int WINDOW_BORDER = 2, WINDOW_TITLE = 24; 
+static constexpr int CLOSE_SIZE = 12, CLOSE_MARGIN = 6; 
 
 typedef struct {
     uint64_t ownerPid;
     uint64_t shareId;
+    uint64_t id;
     uint32_t* pixels;
     int64_t w, h, x, y;
     bool used, presented;
 } Window;
 
 int64_t createWindow(PuntMessage msg, uint64_t* shareId);
-bool presentWindow(uint64_t id, uint64_t pid);
-Window* windowAt(uint64_t id);
-
 bool closeWindow(uint64_t id, uint64_t pid);
 void closeWindowsOf(uint64_t pid);
+bool presentWindow(uint64_t id, uint64_t pid);
+
+Window* windowAt(uint64_t id);
+Window* windowAtPriority(uint64_t id);
+Window* focusedWindow();
+int64_t windowUnder(Point p);
+bool overCloseButton(const Window* w, Point p);
+bool raiseWindow(uint64_t id);
+
+
+
+

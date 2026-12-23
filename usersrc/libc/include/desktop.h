@@ -4,12 +4,15 @@
 #define DISPLAY_IPC_CODES 0x9000
 
 typedef enum {
-    Introduction  = DISPLAY_IPC_CODES,     // Comp -> App [Compositor PID, Unused, Unused, Unused]
-    CreateWindow  = DISPLAY_IPC_CODES + 1, // App -> Comp [Width, Height, Unused, Unused]
-    WindowCreated = DISPLAY_IPC_CODES + 2, // Comp -> App [Window ID / Error, Share ID, Unused, Unused]
-    PresentWindow = DISPLAY_IPC_CODES + 3, // App -> Comp [Window ID, Unused, Unused, Unused]
-    Presented     = DISPLAY_IPC_CODES + 4, // Comp -> App [Window ID, Unused, Unused, Unused]
-    CloseWindow   = DISPLAY_IPC_CODES + 5, // App -> Comp [Window ID, Unused, Unused, Unused]
+    Introduction    = DISPLAY_IPC_CODES,     // Comp -> App [Compositor PID, Unused, Unused, Unused]
+    CreateWindow    = DISPLAY_IPC_CODES + 1, // App -> Comp [Width, Height, Unused, Unused]
+    CreatedWindow   = DISPLAY_IPC_CODES + 2, // Comp -> App [Window ID / Error, Share ID, Unused, Unused]
+    PresentWindow   = DISPLAY_IPC_CODES + 3, // App -> Comp [Window ID, Unused, Unused, Unused]
+    PresentedWindow = DISPLAY_IPC_CODES + 4, // Comp -> App [Window ID, Unused, Unused, Unused]
+    CloseWindow     = DISPLAY_IPC_CODES + 5, // App -> Comp [Window ID, Unused, Unused, Unused]
+    TerminateWindow = DISPLAY_IPC_CODES + 6, // Comp -> App [Window ID, Unused, Unused, Unused]
+    KeyEvent        = DISPLAY_IPC_CODES + 7, // Comp -> App [Key, Symbol, Pressed, Modifiers]
+    MouseEvent      = DISPLAY_IPC_CODES + 8, // Comp -> App [X, Y, Buttons, WindowID] 
 } DesktopMessage;
 
 typedef uint32_t colour;

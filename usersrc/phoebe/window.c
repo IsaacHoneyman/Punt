@@ -9,6 +9,8 @@
 
 static constexpr uint64_t MIN_WINDOW_SIZE = 50;
 static Window windows[MAX_WINDOW_COUNT];
+static uint8_t windowPriority[MAX_WINDOW_COUNT];
+static uint8_t windowCount;
 
 static Window* ownedWindow(uint64_t id, uint64_t pid) {
     if (id >= MAX_WINDOW_COUNT || !windows[id].used || windows[id].ownerPid != pid) return NULL;
@@ -16,6 +18,13 @@ static Window* ownedWindow(uint64_t id, uint64_t pid) {
 }
 
 static void forceCloseWindow(uint64_t id) {
+    bool shift = false;
+    for (uint8_t i = 0; i < windowCount; ++i) {
+        if (shift) windowPriority[i - 1] = windowPriority[i];
+        else if (windowPriority[i] == id) shift = true;
+    }
+
+    --windowCount;
     share_unmap(windows[id].shareId);
     windows[id] = (Window){0};
 }
@@ -39,9 +48,12 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
             return granted;
         }
 
-        windows[i] = (Window){.used = true, .w = w, .h = h, .ownerPid = msg.senderPid, 
+        windows[i] = (Window){.used = true, .w = w, .h = h, .id = i, .ownerPid = msg.senderPid, 
             .x = 40 + i * 30, .y = 40 + i * 30, .shareId = id, .pixels = pixels};
         *shareId = id;
+
+        windowPriority[windowCount] = i;
+        ++windowCount;
         return i;
     }
 
@@ -58,6 +70,43 @@ bool presentWindow(uint64_t id, uint64_t pid) {
 Window* windowAt(uint64_t id) {
     if (id >= MAX_WINDOW_COUNT || !windows[id].used) return NULL;
     return &windows[id];
+}
+
+Window* windowAtPriority(uint64_t id) {
+    if (id >= windowCount) return NULL;
+    return &windows[windowPriority[id]];
+}
+
+Window* focusedWindow() {
+    if (windowCount == 0) return NULL;
+    return &windows[windowPriority[windowCount - 1]];
+}
+
+int64_t windowUnder(Point p) {
+    for (int8_t i = windowCount - 1; i >= 0; --i) {
+        Window w = windows[windowPriority[i]];
+        if (p.x >= w.x - WINDOW_BORDER && p.x < w.x + w.w + WINDOW_BORDER 
+        &&  p.y >= w.y - WINDOW_BORDER - WINDOW_TITLE && p.y < w.y + w.h + WINDOW_BORDER) 
+            return windowPriority[i];
+    }  
+    return -1;
+}
+
+bool overCloseButton(const Window* w, Point p) {
+    int64_t left = w->x + w->w - CLOSE_MARGIN - CLOSE_SIZE;
+    int64_t top = w->y - WINDOW_TITLE + CLOSE_MARGIN;
+    return p.x >= left && p.x < left + CLOSE_SIZE && p.y >= top && p.y < top + CLOSE_SIZE;
+}
+
+bool raiseWindow(uint64_t id) {
+    if (id >= MAX_WINDOW_COUNT || !windows[id].used) return false;
+    int shiftFrom = windowCount;
+    for (uint8_t i = 0; i < windowCount; ++i) {
+        if (i >= shiftFrom) windowPriority[i - 1] = windowPriority[i];
+        else if (windowPriority[i] == id) { shiftFrom = i; }
+    }
+    windowPriority[windowCount - 1] = id;
+    return true; 
 }
 
 bool closeWindow(uint64_t id, uint64_t pid) {

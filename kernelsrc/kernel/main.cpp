@@ -11,6 +11,7 @@
 #include "drivers/serial.hpp"
 #include "cpu/x86.hpp"
 #include "cpu/gdt.hpp"
+#include "kernel/input.hpp"
 #include "kernel/panic.hpp"
 #include "memory/heap.hpp"
 #include "memory/hhdm.hpp"
@@ -80,6 +81,7 @@ extern "C" void kmain() {
     Paging::init(limineEaRequest.response, limineMemmapRequest.response);
     Heap::init();
     Scheduler::init();
+    Scheduler::spawn(Input::run);
     Paging::sealKernelHalf(); // no more pt4 kernel entries 
 
     SystemCall::init();

@@ -1,0 +1,141 @@
+#include "cursor.h"
+#include "desktop.h"
+#include "inter_process.h"
+#include "rendering.h"
+#include "system_call_codes.h"
+#include "unistd.h"
+#include "window.h"
+#include <punt.h>
+#include <stdint.h>
+
+int main(void) {
+    int64_t result = initRendering();
+    if (result < 0)
+        return result;
+
+    initCursor();
+    drawRender();
+
+    int64_t pid = spawn("demo.elf");
+    ipc_send(pid, &(PuntMessage){.type = Introduction, .data = {getpid()}});
+
+    pid = spawn("demo.elf");
+    ipc_send(pid, &(PuntMessage){.type = Introduction, .data = {getpid()}});
+
+
+    bool running = true;
+    uint64_t lastButtons = 0;
+    int64_t dragging = -1;
+    Point grab = {0, 0};
+    for (;;) {
+        uint64_t frame_end = uptime_ms() + 16;
+        bool draw = false;
+
+        for (uint64_t now = uptime_ms(); now < frame_end; now = uptime_ms()) {
+            PuntMessage msg;
+            if (ipc_receive(&msg, frame_end - now) < 0)
+                break;
+
+            switch (msg.type) {
+                case CreateWindow: {
+                    uint64_t shareId = 0;
+                    int64_t result = createWindow(msg, &shareId);
+                    PuntMessage reply = (PuntMessage){
+                        .data = {result, shareId, 0, 0}, .type = CreatedWindow};
+                    ipc_send(msg.senderPid, &reply);
+                    if (result >= 0)
+                        draw = true;
+                    break;
+                }
+                case PresentWindow: {
+                    if (presentWindow(msg.data[0], msg.senderPid))
+                        draw = true;
+                    break;
+                }
+                case CloseWindow: {
+                    if (closeWindow(msg.data[0], msg.senderPid))
+                        draw = true;
+                    break;
+                }
+                case PuntChildExited: {
+                    closeWindowsOf(msg.data[0]);
+                    int64_t code;
+                    wait_pid(msg.data[0], &code);
+                    draw = true;
+                    break;
+                }
+                case PuntKeyEvent: {
+                    if (msg.data[0] == 0x01 && msg.data[2]) { running = false; break; }
+                    msg.type = KeyEvent; // punt events can be sent by user processes
+                    Window* w = focusedWindow();
+                    if (w) ipc_send(w->ownerPid, &msg);
+                    break;
+                }
+                case PuntMouseEvent: {
+                    draw = true;
+                    moveCursor(msg.data[0], msg.data[1]);
+                    Point p = getCursorPosition();
+
+                    uint64_t buttons = msg.data[2];
+                    uint64_t pressed = buttons & ~lastButtons;
+                    lastButtons = buttons;
+                    if (pressed & PUNT_MOUSE_LEFT) {
+                        int64_t id = windowUnder(getCursorPosition());
+                        if (id < 0) break; 
+                        raiseWindow(id);
+
+                        Window* w = windowAt(id);
+                        if (overCloseButton(w, p)) {
+                            ipc_send(w->ownerPid, &(PuntMessage){.type = TerminateWindow, .data = {w->id}});
+                        }
+                        else if (p.y < w->y) {
+                            dragging = id;
+                            grab = (Point){p.x - w->x, p.y - w->y};
+                        }
+                    }
+
+                    if (!(buttons & PUNT_MOUSE_LEFT)) dragging = -1;
+
+                    if (dragging >= 0) {
+                        Window* w = windowAt(dragging);
+                        if (!w) { dragging = -1; break; }
+                        w->x = p.x - grab.x;
+                        w->y = p.y - grab.y;
+                    }
+                    
+                    Window* w = focusedWindow();
+                    if (w && dragging < 0) {
+                        int64_t x = p.x - w->x;
+                        int64_t y = p.y - w->y;
+                        if (x >= 0 && x < w->w && y >= 0 && y < w->h) {
+                            PuntMessage event = {.type = MouseEvent, .data = {x, y, buttons, w->id}};
+                            ipc_send(w->ownerPid, &event);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (!running) break;
+
+        if (draw) {
+            prepareRender();
+            drawRender();
+            Window* win;
+            for (uint32_t i = 0; i < MAX_WINDOW_COUNT; ++i) {
+                if (!(win = windowAt(i)) || !win->presented)
+                    continue;
+                win->presented = false;
+                PuntMessage reply =
+                    (PuntMessage){.data = {i}, .type = PresentedWindow};
+                if (ipc_send(win->ownerPid, &reply) ==
+                    PuntMissingPid) { // process died
+                    closeWindowsOf(win->ownerPid);
+                }
+            }
+        }
+    }
+
+    return PuntNoError;
+}
