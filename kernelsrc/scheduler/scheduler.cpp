@@ -162,6 +162,7 @@ void Scheduler::sleepUntil(u64 tick) {
     u64 now = PIntervalTimer::getTick();
     if (tick <= now) return;
     InterruptGuard g;
+    if (current->killed) return;
     current->wakeTick = tick;
     current->state = Task::State::Sleeping;
     yield();
@@ -169,6 +170,7 @@ void Scheduler::sleepUntil(u64 tick) {
 
 void Scheduler::block(u64 tick) {
     InterruptGuard g;
+    if (current->killed) return;
     current->wakeTick = tick;
     current->state = Task::State::Blocked;
     yield();
@@ -185,6 +187,7 @@ bool Scheduler::unblock(Task *task) { // caller requires IG. hoare logic
 i64 Scheduler::wait(u64 id, u64 parentId, i64& code) {
     for (;;) {
         InterruptGuard g;
+        if (current->killed) return PuntKilled;
         bool found{false};
         for (Task* t = current->next; t != current; t = t->next) {
             if (t->id == id && t->parentId == parentId) {
@@ -202,6 +205,17 @@ i64 Scheduler::wait(u64 id, u64 parentId, i64& code) {
 
         Scheduler::block(PUNT_FOREVER); // block until the child is a zombie
     }
+}
+
+i64 Scheduler::kill(u64 id, u64 parentId) {
+    InterruptGuard g;
+    Task* t = find(id);
+    if (!t || t->parentId != parentId) return PuntMissingPid;
+    t->killed = true;
+    if (t->state == Task::State::Blocked || t->state == Task::State::Sleeping) 
+        t->state = Task::State::Ready; // scheduler will then kill it
+
+    return PuntNoError;
 }
 
 void Scheduler::exit(i64 code) {

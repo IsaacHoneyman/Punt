@@ -8,6 +8,7 @@ void sleep_ms(uint64_t ms);
 uint64_t uptime_ms(void);
 
 void yield(void);
+int64_t kill(uint64_t pid);
 
 int64_t share_create(uint64_t size, void** address);
 int64_t share_map(uint64_t id);

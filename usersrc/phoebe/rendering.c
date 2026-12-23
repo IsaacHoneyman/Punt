@@ -38,12 +38,12 @@ static uint32_t* buffer;
 static uint64_t bufferSize;
 static PuntDisplay display;
 
+static int64_t dirtyLeft, dirtyTop, dirtyRight, dirtyBottom;
+
 static void fillRect(int64_t x, int64_t y, int64_t w, int64_t h, colour col) {
-    for (int64_t j = max(y, 0); j < min(y + h, display.height); ++j) {
-        for (int64_t i = max(x, 0); i < min(x + w, display.width); ++i) {
+    for (int64_t j = max(y, dirtyTop); j < min(y + h, dirtyBottom); ++j)
+        for (int64_t i = max(x, dirtyLeft); i < min(x + w, dirtyRight); ++i)
             buffer[j * display.width + i] = col;
-        }
-    }
 }
 
 static void prepareWindow(Window* window, colour edgeCol) {
@@ -60,8 +60,8 @@ static void prepareWindow(Window* window, colour edgeCol) {
     fillRect(right - CLOSE_MARGIN - CLOSE_SIZE, window->y - WINDOW_TITLE + CLOSE_MARGIN,
          CLOSE_SIZE, CLOSE_SIZE, CLOSE_BUTTON);
 
-    for (int64_t y = max(0, -window->y); y < min(window->h, display.height - window->y); ++y) 
-        for (int64_t x = max(0, -window->x); x < min(window->w, display.width - window->x); ++x) 
+    for (int64_t y = max(0, dirtyTop - window->y); y < min(window->h, dirtyBottom - window->y); ++y)
+        for (int64_t x = max(0, dirtyLeft - window->x); x < min(window->w, dirtyRight - window->x); ++x)
             buffer[(window->y + y) * display.width + (window->x + x)] = window->pixels[y * window->w + x];
 }
 
@@ -70,31 +70,44 @@ int64_t initRendering() {
     if (result < 0) return result; 
     bufferSize = sizeof(uint32_t) * display.width * display.height;
     if (!(buffer = malloc(bufferSize))) return PuntNoMemory;
-    prepareRender(); drawRender();
+    markDirty(0, 0, display.width, display.height);
     return 0;
 }
 
+void markDirty(int64_t x, int64_t y, int64_t w, int64_t h) {
+    int64_t left = clamp(x, 0, display.width), right  = clamp(x + w, 0, display.width);
+    int64_t top  = clamp(y, 0, display.height), bottom = clamp(y + h, 0, display.height);
+    if (left >= right || top >= bottom) return;
+
+    bool empty = !isDirty();
+    dirtyLeft   = empty ? left   : min(dirtyLeft, left);
+    dirtyTop    = empty ? top    : min(dirtyTop, top);
+    dirtyRight  = empty ? right  : max(dirtyRight, right);
+    dirtyBottom = empty ? bottom : max(dirtyBottom, bottom);
+}
+
+bool isDirty() { return dirtyLeft < dirtyRight && dirtyTop < dirtyBottom; }
+
 void prepareRender() {
-    for (uint64_t y = 0; y < display.height; ++y)
-        for (uint64_t x = 0; x < display.width; ++x)
-            buffer[y * display.width + x] = DESKTOP;
+    fillRect(0, 0, display.width, display.height, DESKTOP);
 
     Window* w, *focused = focusedWindow();
     for (uint64_t i = 0; (w = windowAtPriority(i)); ++i)
         prepareWindow(w, w == focused ? WINDOW_FOCUSED_EDGE : WINDOW_EDGE);
 
     Point p = getCursorPosition(); // already clamped
-    for (int64_t y = p.y; y < min(p.y + 12, display.height); ++y)
-        for (int64_t x = p.x; x < min(p.x + 8, display.width); ++x)
+    for (int64_t y = max(p.y, dirtyTop); y < min(p.y + CURSOR_HEIGHT, dirtyBottom); ++y)
+        for (int64_t x = max(p.x, dirtyLeft); x < min(p.x + CURSOR_WIDTH, dirtyRight); ++x)
             if (ARROW[y - p.y][x - p.x] != '.') 
                 buffer[y * display.width + x] = ARROW[y - p.y][x - p.x] == 'X' ? ARROW_OUTLINE : ARROW_FILL; 
 
 }
 
 void drawRender() {
-    for (uint64_t y = 0; y < display.height; ++y)
-    memcpy((uint8_t*)(display.address) + y * display.pitch, 
-    buffer + y * display.width, display.width * sizeof(uint32_t));
+    for (int64_t y = dirtyTop; y < dirtyBottom; ++y)
+        memcpy((uint8_t*)(display.address) + y * display.pitch + dirtyLeft * sizeof(uint32_t),
+               buffer + y * display.width + dirtyLeft, (dirtyRight - dirtyLeft) * sizeof(uint32_t));
+    dirtyLeft = dirtyTop = dirtyRight = dirtyBottom = 0;
 }
 
 uint64_t screenWidth() { return display.width; }

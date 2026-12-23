@@ -122,6 +122,8 @@ void runCommand(const char *cmd, const char *args, usize argsLen) {
 
 
 void KernelCommand::run() {
+    ::run("phoebe.elf", String::len("phoebe.elf"));
+
     for (;;) {
         char line[128];
         KernelConsole::getInput(line);

@@ -36,6 +36,7 @@ struct Task {
 
     i64 exitCode{};
     bool waited{false}; // someone wants it exit code before its freeded
+    bool killed{false}; // killed, can only be done by parent
 
     AddressSpace* space{nullptr};
     u64 userEntry{0}, userInitialRsp{0}; // only read once at start

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <stdint.h>
+static constexpr int CURSOR_WIDTH = 8, CURSOR_HEIGHT = 12;
+
 typedef struct { int64_t x, y; } Point;
 
 void initCursor();

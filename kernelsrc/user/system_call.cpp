@@ -76,6 +76,8 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             if (frame->rax == PuntNoError) memcpy(reinterpret_cast<i64*>(frame->rsi), &code, sizeof(i64));
             break;
         }
+        case PuntKill: 
+            frame->rax = Scheduler::kill(frame->rdi, Scheduler::getCurrent()->id); break;
         // File
         case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
@@ -154,6 +156,7 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
         default:
             frame->rax = PuntNoSystemCall; // error
     }
+    if (Scheduler::getCurrent()->killed) Scheduler::exit(PuntKilled);
 }
 extern "C" u64 systemCallKernelRsp;
 

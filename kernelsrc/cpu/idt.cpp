@@ -6,6 +6,7 @@
 #include "kernel/panic.hpp"
 #include "scheduler/scheduler.hpp"
 #include "drivers/mouse.hpp"
+#include "system_call_codes.h"
 
 namespace {
 
@@ -47,6 +48,7 @@ extern "C" void interruptHandler(InterruptFrame* frame) {
             case 1: Keyboard::onEvent(); break;
             case 12: Mouse::onEvent(); break;
         }
+        if ((frame->cs & 3) == 3 && Scheduler::getCurrent()->killed) Scheduler::exit(PuntKilled);
         return;
     }
 

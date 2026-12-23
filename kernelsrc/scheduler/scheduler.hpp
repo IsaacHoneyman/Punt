@@ -19,6 +19,7 @@ void block(u64 tick);
 bool unblock(Task* task);
 
 i64 wait(u64 id, u64 parentId, i64& code); // PuntNoError or PuntMissingPid
+i64 kill(u64 id, u64 parentId);
 [[noreturn]] void exit(i64 code = 0);
 
 struct Stats {

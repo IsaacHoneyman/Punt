@@ -3,6 +3,8 @@
 
 int64_t initRendering();
 
+void markDirty(int64_t x, int64_t y, int64_t w, int64_t h);
+bool isDirty();
 void prepareRender();
 void drawRender();
 

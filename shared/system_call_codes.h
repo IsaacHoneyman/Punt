@@ -11,6 +11,7 @@ typedef enum {
     PuntUptime        = 0x04,  
     PuntSpawn         = 0x05,
     PuntWait          = 0x06,
+    PuntKill          = 0x07,
     // Files - 0x10 - 0x1F
     PuntWrite         = 0x10,
     PuntRead          = 0x11,
@@ -43,6 +44,7 @@ typedef enum { // no type spec so supports old C versions
     PuntBadProgram        = -12,
     PuntBadArguments      = -13,
     PuntScaredAndAlone    = -14,
+    PuntKilled            = -15,
     PuntNoSystemCall      = -32768,
 } PuntError;
 

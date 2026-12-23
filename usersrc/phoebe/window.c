@@ -17,7 +17,14 @@ static Window* ownedWindow(uint64_t id, uint64_t pid) {
     return &windows[id];
 }
 
+static void markWindow(const Window* w) {
+    if (!w) return;
+    markDirty(w->x - WINDOW_BORDER, w->y - WINDOW_TITLE - WINDOW_BORDER,
+              w->w + 2 * WINDOW_BORDER, w->h + WINDOW_TITLE + 2 * WINDOW_BORDER);
+}
+
 static void forceCloseWindow(uint64_t id) {
+    markWindow(&windows[id]);
     bool shift = false;
     for (uint8_t i = 0; i < windowCount; ++i) {
         if (shift) windowPriority[i - 1] = windowPriority[i];
@@ -27,6 +34,7 @@ static void forceCloseWindow(uint64_t id) {
     --windowCount;
     share_unmap(windows[id].shareId);
     windows[id] = (Window){0};
+    markWindow(focusedWindow());
 }
 
 // --- Public ---
@@ -52,8 +60,10 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
             .x = 40 + i * 30, .y = 40 + i * 30, .shareId = id, .pixels = pixels};
         *shareId = id;
 
+        markWindow(focusedWindow());
         windowPriority[windowCount] = i;
         ++windowCount;
+        markWindow(&windows[i]);
         return i;
     }
 
@@ -64,6 +74,7 @@ bool presentWindow(uint64_t id, uint64_t pid) {
     Window* win = ownedWindow(id, pid);
     if (!win) return false;
     win->presented = true;
+    markDirty(win->x, win->y, win->w, win->h);
     return true;
 }
 
@@ -100,6 +111,10 @@ bool overCloseButton(const Window* w, Point p) {
 
 bool raiseWindow(uint64_t id) {
     if (id >= MAX_WINDOW_COUNT || !windows[id].used) return false;
+    if (focusedWindow() == &windows[id]) return true;
+    markWindow(focusedWindow());
+    markWindow(&windows[id]);
+
     int shiftFrom = windowCount;
     for (uint8_t i = 0; i < windowCount; ++i) {
         if (i >= shiftFrom) windowPriority[i - 1] = windowPriority[i];
@@ -107,6 +122,14 @@ bool raiseWindow(uint64_t id) {
     }
     windowPriority[windowCount - 1] = id;
     return true; 
+}
+
+void moveWindow(Window* w, int64_t x, int64_t y) {
+    if (w->x == x && w->y == y) return;
+    markWindow(w);
+    w->x = x;
+    w->y = y;
+    markWindow(w);
 }
 
 bool closeWindow(uint64_t id, uint64_t pid) {

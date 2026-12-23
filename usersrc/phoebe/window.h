@@ -11,6 +11,7 @@ typedef struct {
     uint64_t ownerPid;
     uint64_t shareId;
     uint64_t id;
+    uint64_t closeAskedAt;
     uint32_t* pixels;
     int64_t w, h, x, y;
     bool used, presented;
@@ -27,6 +28,7 @@ Window* focusedWindow();
 int64_t windowUnder(Point p);
 bool overCloseButton(const Window* w, Point p);
 bool raiseWindow(uint64_t id);
+void moveWindow(Window* w, int64_t x, int64_t y);
 
 
 

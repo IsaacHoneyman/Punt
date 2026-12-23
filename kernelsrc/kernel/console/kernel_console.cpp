@@ -107,6 +107,7 @@ u64 readLine(char *out, u64 max, bool newLine) {
 
     u64 cur{0};
     for (;;) {
+        if (Scheduler::getCurrent()->killed) return 0;
         Keyboard::Event e;
         while (Keyboard::poll(e)) {
             if (e.pressed && e.symbol) {
