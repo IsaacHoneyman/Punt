@@ -1,6 +1,7 @@
 #include "rendering.h"
 #include "cursor.h"
 #include "display.h"
+#include "sprite.h"
 #include "system_call_codes.h"
 #include "bytes.h" // IWYU pragma: export
 #include "desktop.h"
@@ -59,6 +60,7 @@ static void prepareWindow(Window* window, colour edgeCol) {
 
     fillRect(right - CLOSE_MARGIN - CLOSE_SIZE, window->y - WINDOW_TITLE + CLOSE_MARGIN,
          CLOSE_SIZE, CLOSE_SIZE, CLOSE_BUTTON);
+    prepareSprite(&CROSS_SPRITE, right - CLOSE_MARGIN - CLOSE_SIZE, window->y - WINDOW_TITLE + CLOSE_MARGIN);
 
     for (int64_t y = max(0, dirtyTop - window->y); y < min(window->h, dirtyBottom - window->y); ++y)
         for (int64_t x = max(0, dirtyLeft - window->x); x < min(window->w, dirtyRight - window->x); ++x)
@@ -88,6 +90,16 @@ void markDirty(int64_t x, int64_t y, int64_t w, int64_t h) {
 
 bool isDirty() { return dirtyLeft < dirtyRight && dirtyTop < dirtyBottom; }
 
+void prepareSprite(const Sprite* sprite, int64_t x, int64_t y) {
+    for (int64_t j = max(0, dirtyTop - y); j < min(sprite->height, dirtyBottom - y); ++j)
+        for (int64_t i = max(0, dirtyLeft - x); i < min(sprite->width, dirtyRight - x); ++i) {
+            int64_t pixel = j * sprite->width + i;
+            uint8_t index = (sprite->pixels[pixel / 2] >> (pixel % 2 * 4)) & 0xF;
+            if (index == 15) continue;
+            buffer[(y + j) * display.width + (x + i)] = sprite->colour[index];
+        }
+}
+
 void prepareRender() {
     fillRect(0, 0, display.width, display.height, DESKTOP);
 
@@ -96,11 +108,7 @@ void prepareRender() {
         prepareWindow(w, w == focused ? WINDOW_FOCUSED_EDGE : WINDOW_EDGE);
 
     Point p = getCursorPosition(); // already clamped
-    for (int64_t y = max(p.y, dirtyTop); y < min(p.y + CURSOR_HEIGHT, dirtyBottom); ++y)
-        for (int64_t x = max(p.x, dirtyLeft); x < min(p.x + CURSOR_WIDTH, dirtyRight); ++x)
-            if (ARROW[y - p.y][x - p.x] != '.') 
-                buffer[y * display.width + x] = ARROW[y - p.y][x - p.x] == 'X' ? ARROW_OUTLINE : ARROW_FILL; 
-
+    prepareSprite(&ARROW_SPRITE, p.x, p.y);
 }
 
 void drawRender() {

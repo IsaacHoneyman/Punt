@@ -18,3 +18,6 @@ CLAUDE.md
 
 # editor
 .vscode
+
+external/**/bin/
+external/**/obj/

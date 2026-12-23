@@ -44,9 +44,9 @@ USER_ELFS    := $(USER_PROGS:%=build/usersrc/%.elf)
 LIBC_SRCS    := $(shell find usersrc/libc -name '*.S' -o -name '*.c' 2>/dev/null)
 LIBC_OBJS    := $(LIBC_SRCS:usersrc/%=build/usersrc/%.o) $(SHARED_SRCS:shared/%=build/shared/user/%.o)
 
-# Fullscreen, with the framebuffer scaled to fill the screen (Ctrl+Alt+F toggles fullscreen)
+# Windowed at the framebuffer's real size (Ctrl+Alt+F toggles fullscreen)
 QEMU := qemu-system-x86_64 -M q35 -m 256m -cdrom $(ISO) -serial stdio -no-reboot \
-        -display gtk,zoom-to-fit=on,full-screen=on
+        -display gtk
 
 .PHONY: all run debug clean help
 
