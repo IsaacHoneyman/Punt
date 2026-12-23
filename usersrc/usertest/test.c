@@ -302,6 +302,10 @@ enum {
     Exit,      // exit with code (int64_t)data[0]
     Crash,     // page fault, so the kernel kills it with 128 + 14
     Quit,      // exit with the number of requests handled
+    Sleep,     // sleep for data[0] ms
+    Spin,      // loop forever without a system call
+    Read,      // wait for a line of keyboard input
+    WaitFor,   // wait_pid on data[0]
     Reply,
 };
 
@@ -343,6 +347,10 @@ static int serve(void) {
             case Exit: return (int)(int64_t)m.data[0];
             case Crash: *(volatile uint64_t*)(uintptr_t)16 = 1; break;
             case Quit: return handled;
+            case Sleep: sleep_ms(m.data[0]); break;
+            case Spin: for (volatile bool on = true; on;) {} break;
+            case Read: read(0, buf, sizeof buf); break;
+            case WaitFor: { int64_t code; wait_pid(m.data[0], &code); break; }
             default: continue; // e.g. ChildExited from its own children
         }
         ++handled;
@@ -513,6 +521,57 @@ static void orphanChecks(void) {
     check(ipc_receive(&r, 200) == PuntTimeout, "nobody here hears about orphan c exiting");
 }
 
+// Kills pid, then checks it ends promptly and both ChildExited and wait_pid say PuntKilled
+static void killed(int64_t pid, const char* what) {
+    PuntMessage r;
+    int64_t code = 0;
+    uint64_t start = uptime_ms();
+    check(pid > 0 && kill(pid) == PuntNoError && expect(&r, PuntChildExited) && r.data[0] == (uint64_t)pid &&
+          (int64_t)r.data[1] == PuntKilled && uptime_ms() - start < 500 &&
+          wait_pid(pid, &code) == PuntNoError && code == PuntKilled, what);
+}
+
+static int64_t busyServer(uint64_t type, uint64_t arg) {
+    int64_t pid = spawnServer();
+    PuntMessage m = msg(type, arg);
+    if (pid > 0) ipc_send(pid, &m);
+    sleep_ms(30); // until it is really asleep, looping or blocked
+    return pid;
+}
+
+static void killChecks(void) {
+    PuntMessage m = msg(Spawn, 0), r;
+    killed(spawnServer(), "kill a program before it has run");
+    killed(busyServer(Ping, 0), "kill a program blocked in ipc_receive");
+    killed(busyServer(Sleep, 60000), "kill a sleeping program");
+    killed(busyServer(Spin, 0), "kill a program in an endless loop");
+    killed(busyServer(Read, 0), "kill a program waiting for the keyboard");
+
+    int64_t a = spawnServer(), b = -1, code;
+    if (ipc_send(a, &m) == PuntNoError && ipc_receive(&r, 1000) == PuntNoError) b = (int64_t)r.data[0];
+    check(a > 0 && b > 0, "a server with a child of its own");
+    if (a <= 0 || b <= 0) return;
+    check(kill(b) == PuntMissingPid, "can't kill another task's child");
+    check(kill(getpid()) == PuntMissingPid, "can't kill yourself");
+    check(kill(0) == PuntMissingPid && kill(1) == PuntMissingPid, "can't kill kernel tasks");
+    check(kill(0xFFFFFFFF) == PuntMissingPid, "can't kill a pid that doesn't exist");
+
+    m = msg(WaitFor, (uint64_t)b);
+    ipc_send(a, &m);
+    sleep_ms(30);
+    killed(a, "kill a program blocked in wait_pid");
+    m = msg(Ping, 1);
+    check(ipc_send(b, &m) == PuntNoError && ipc_receive(&r, 1000) == PuntNoError && r.data[0] == 2,
+          "its child is still running");
+    m = msg(Quit, 0);
+    ipc_send(b, &m);
+
+    a = busyServer(Exit, 3);
+    check(kill(a) == PuntMissingPid && wait_pid(a, &code) == PuntNoError && code == 3,
+          "killing a zombie fails and keeps its exit code");
+    expect(&r, PuntChildExited);
+}
+
 int main(void) {
     PuntMessage first;
     if (ipc_receive(&first, 100) == PuntNoError && first.type == Serve) return serve();
@@ -529,5 +588,6 @@ int main(void) {
     endServer(Exit, -4, -4, "negative exit code (-4, same value as PuntMissingPid) arrives intact");
     endServer(Crash, 0, 128 + 14, "a crashing child is reported as 128 + the page fault vector");
     orphanChecks();
+    killChecks();
     return firstFailure ? -firstFailure : checks;
 }

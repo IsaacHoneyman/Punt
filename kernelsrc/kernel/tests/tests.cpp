@@ -75,7 +75,7 @@ constexpr Test TESTS[] = {
     {"elfbad", Kind::Pass, elfRejectTest, "corrupted copies of usertest.elf (header, segments, entry) are all rejected"},
     {"growheap", Kind::Pass, growHeapTest, "heap starts after the program, grows by zeroed user pages, bad sizes rejected"},
     {"shmtest", Kind::Pass, sharedMemoryTest, "region shared by two spaces, refcounts, teardown in both orders, full table, bad ids"},
-    {"ring3test", Kind::Pass, ring3Test, "usertest.elf (and copies of itself as servers): printf, string.h, malloc, strtol, syscalls, shared memory, mailboxes, spawn, wait, ChildExited, grants, orphans"},
+    {"ring3test", Kind::Pass, ring3Test, "usertest.elf (and copies of itself as servers): printf, string.h, malloc, strtol, syscalls, shared memory, mailboxes, spawn, wait, ChildExited, grants, orphans, kill"},
     {"pagefault", Kind::Fault, pageFault, "intentional page fault (panics)"},
     {"mempanic", Kind::Fault, memPanic, "performs a double free (panics)"},
     {"unmaptest", Kind::Fault, unmapTest, "check unmapping truly unmaps (should fault)"},
