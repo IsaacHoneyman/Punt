@@ -1,11 +1,11 @@
 #include "window.h"
-#include "desktop.h"
 #include "inter_process.h"
 #include "punt.h"
 #include "rendering.h"
 #include "system_call_codes.h"
 #include "unistd.h"
 #include <stdint.h>
+#include <string.h>
 
 static constexpr uint64_t MIN_WINDOW_SIZE = 50;
 static Window windows[MAX_WINDOW_COUNT];
@@ -56,8 +56,12 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
             return granted;
         }
 
+        char title[17]; title[16] = '\0';
+        memcpy(title, &msg.data[2], 16);
+
         windows[i] = (Window){.used = true, .w = w, .h = h, .id = i, .ownerPid = msg.senderPid, 
             .x = 40 + i * 30, .y = 40 + i * 30, .shareId = id, .pixels = pixels};
+        memcpy(windows[i].title, &msg.data[2], 16);
         *shareId = id;
 
         markWindow(focusedWindow());

@@ -12,7 +12,7 @@ int main(void) {
     if (result < 0 || msg.type != Introduction) return PuntScaredAndAlone;
     uint64_t compPid = msg.data[0];
 
-    ipc_send(compPid, &(PuntMessage){.type = CreateWindow, .data = {256, 256}});
+    ipc_send(compPid, &(PuntMessage){.type = CreateWindow, .data = {256, 256, 0x707061206F6D6564}});
     result = ipc_receive(&msg, 1000);
     if (result < 0 || msg.type != CreatedWindow) return PuntBadArguments;
     if ((int64_t)msg.data[0] < 0) return (int64_t)msg.data[0];

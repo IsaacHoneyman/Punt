@@ -5,7 +5,7 @@
 
 typedef enum {
     Introduction    = DISPLAY_IPC_CODES,     // Comp -> App [Compositor PID, Unused, Unused, Unused]
-    CreateWindow    = DISPLAY_IPC_CODES + 1, // App -> Comp [Width, Height, Unused, Unused]
+    CreateWindow    = DISPLAY_IPC_CODES + 1, // App -> Comp [Width, Height, Title, Title]
     CreatedWindow   = DISPLAY_IPC_CODES + 2, // Comp -> App [Window ID / Error, Share ID, Unused, Unused]
     PresentWindow   = DISPLAY_IPC_CODES + 3, // App -> Comp [Window ID, Unused, Unused, Unused]
     PresentedWindow = DISPLAY_IPC_CODES + 4, // Comp -> App [Window ID, Unused, Unused, Unused]

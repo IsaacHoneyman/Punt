@@ -15,6 +15,7 @@ typedef struct {
     uint32_t* pixels;
     int64_t w, h, x, y;
     bool used, presented;
+    char title[17]; // 1 extra for \0
 } Window;
 
 int64_t createWindow(PuntMessage msg, uint64_t* shareId);

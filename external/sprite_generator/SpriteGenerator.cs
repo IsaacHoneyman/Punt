@@ -1,5 +1,4 @@
-﻿using System.Drawing;
-using StbImageSharp;
+﻿using StbImageSharp;
 
 static class SpriteGenerator
 {
@@ -9,7 +8,7 @@ static class SpriteGenerator
         (string[] header, string[] source) = TraverseFolder(args[0]);
         File.WriteAllLines("../../usersrc/libc/include/sprite.h", header);
         File.WriteAllLines("../../usersrc/libc/sprite.c", source);
-
+        Console.WriteLine($"wrote {Directory.GetFiles(args[0]).Length} sprites to sprite.h & sprite.c");
         return 0;
     }
 

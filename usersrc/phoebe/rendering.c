@@ -1,11 +1,13 @@
 #include "rendering.h"
 #include "cursor.h"
 #include "display.h"
+#include "font.h"
 #include "sprite.h"
 #include "system_call_codes.h"
 #include "bytes.h" // IWYU pragma: export
 #include "desktop.h"
 #include "window.h"
+#include <string.h>
 #include <punt.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -16,6 +18,7 @@ static constexpr colour TITLE_BAR     = 0x1C1A2E;
 static constexpr colour WINDOW_EDGE   = 0x37335A;
 static constexpr colour WINDOW_FOCUSED_EDGE = 0x8B7FD6;
 static constexpr colour CLOSE_BUTTON  = 0xE0567A;
+static constexpr colour SHADOW_COLOUR = 0x000000;
 
 static uint32_t* buffer;
 static uint64_t bufferSize;
@@ -44,9 +47,49 @@ static void prepareWindow(Window* window, colour edgeCol) {
          CLOSE_SIZE, CLOSE_SIZE, CLOSE_BUTTON);
     prepareSprite(&CROSS_SPRITE, right - CLOSE_MARGIN - CLOSE_SIZE, window->y - WINDOW_TITLE + CLOSE_MARGIN);
 
+    prepareText(EVANS_FONT, window->title, window->x + 6, window->y - WINDOW_TITLE + 4, 0xFFF1E6, true, 1);
+
     for (int64_t y = max(0, dirtyTop - window->y); y < min(window->h, dirtyBottom - window->y); ++y)
         for (int64_t x = max(0, dirtyLeft - window->x); x < min(window->w, dirtyRight - window->x); ++x)
             buffer[(window->y + y) * display.width + (window->x + x)] = window->pixels[y * window->w + x];
+}
+
+static void prepareChar(const Glyph* font, char c, int64_t x, int64_t y, colour col, int64_t scale) {
+    for (int64_t j = max(0, dirtyTop - y); j < min(16 * scale, dirtyBottom - y); ++j) 
+        for (int64_t i = max(0, dirtyLeft - x); i < min(font[c - ' '].width * scale, dirtyRight - x); ++i) {
+            if (font[c - ' '].rows[j / scale] & (0x80 >> (i / scale)))
+                buffer[(y + j) * display.width + (x + i)] = col;
+        }
+}
+
+void prepareText(const Glyph *font, const char *text, int64_t x, int64_t y, colour col, bool shadow, int64_t scale) {
+    if (shadow) prepareText(font, text, x + scale, y + scale, SHADOW_COLOUR, false, scale);
+    int64_t widthInc = 0;
+    for (; *text; ++text) {
+        prepareChar(font, *text, x + widthInc, y, col, scale);
+        widthInc += font[*text - ' '].width * scale; 
+    }
+}
+
+void prepareSprite(const Sprite* sprite, int64_t x, int64_t y) {
+    for (int64_t j = max(0, dirtyTop - y); j < min(sprite->height, dirtyBottom - y); ++j)
+        for (int64_t i = max(0, dirtyLeft - x); i < min(sprite->width, dirtyRight - x); ++i) {
+            int64_t pixel = j * sprite->width + i;
+            uint8_t index = (sprite->pixels[pixel / 2] >> (pixel % 2 * 4)) & 0xF;
+            if (index == 15) continue;
+            buffer[(y + j) * display.width + (x + i)] = sprite->colour[index];
+        }
+}
+
+void prepareRender() {
+    fillRect(0, 0, display.width, display.height, DESKTOP);
+
+    Window* w, *focused = focusedWindow();
+    for (uint64_t i = 0; (w = windowAtPriority(i)); ++i)
+        prepareWindow(w, w == focused ? WINDOW_FOCUSED_EDGE : WINDOW_EDGE);
+
+    Point p = getCursorPosition(); // already clamped
+    prepareSprite(&ARROW_SPRITE, p.x, p.y);
 }
 
 int64_t initRendering() {
@@ -71,27 +114,6 @@ void markDirty(int64_t x, int64_t y, int64_t w, int64_t h) {
 }
 
 bool isDirty() { return dirtyLeft < dirtyRight && dirtyTop < dirtyBottom; }
-
-void prepareSprite(const Sprite* sprite, int64_t x, int64_t y) {
-    for (int64_t j = max(0, dirtyTop - y); j < min(sprite->height, dirtyBottom - y); ++j)
-        for (int64_t i = max(0, dirtyLeft - x); i < min(sprite->width, dirtyRight - x); ++i) {
-            int64_t pixel = j * sprite->width + i;
-            uint8_t index = (sprite->pixels[pixel / 2] >> (pixel % 2 * 4)) & 0xF;
-            if (index == 15) continue;
-            buffer[(y + j) * display.width + (x + i)] = sprite->colour[index];
-        }
-}
-
-void prepareRender() {
-    fillRect(0, 0, display.width, display.height, DESKTOP);
-
-    Window* w, *focused = focusedWindow();
-    for (uint64_t i = 0; (w = windowAtPriority(i)); ++i)
-        prepareWindow(w, w == focused ? WINDOW_FOCUSED_EDGE : WINDOW_EDGE);
-
-    Point p = getCursorPosition(); // already clamped
-    prepareSprite(&ARROW_SPRITE, p.x, p.y);
-}
 
 void drawRender() {
     for (int64_t y = dirtyTop; y < dirtyBottom; ++y)

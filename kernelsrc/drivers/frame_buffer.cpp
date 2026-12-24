@@ -1,7 +1,7 @@
 #include "drivers/frame_buffer.hpp"
 #include "cpu/x86.hpp"
 #include "display.h"
-#include "drivers/font.hpp"
+#include "kernel/console/font.hpp"
 #include "boot/limine/limine.h"
 #include "kernel/panic.hpp"
 #include "lib/types.hpp"

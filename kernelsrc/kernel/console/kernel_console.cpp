@@ -1,6 +1,6 @@
 #include "kernel/console/kernel_console.hpp"
 #include "cpu/x86.hpp"
-#include "drivers/font.hpp"
+#include "kernel/console/font.hpp"
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"
 #include "bytes.h" // IWYU pragma: export

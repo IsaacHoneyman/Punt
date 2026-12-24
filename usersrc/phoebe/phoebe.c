@@ -87,10 +87,11 @@ int main(void) {
                     Window* w = windowAt(id);
                     if (overCloseButton(w, p)) {
                         if (w->closeAskedAt == 0) { // ask
-                            ipc_send(w->ownerPid,
+                            int64_t sent = ipc_send(w->ownerPid,
                                      &(PuntMessage){.type = TerminateWindow,
                                                     .data = {w->id}});
-                            w->closeAskedAt = uptime_ms();
+                            if (sent == PuntMissingPid) closeWindowsOf(w->ownerPid);
+                            else w->closeAskedAt = uptime_ms();
                         } else if (uptime_ms() - w->closeAskedAt > 1000) { // force it
                             kill(w->ownerPid);
                         }
