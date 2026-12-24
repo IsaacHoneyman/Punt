@@ -153,6 +153,8 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = PuntNoError;
             break;
         }
+        case PuntDisplayOwner:
+            frame->rax = FrameBuffer::get().getOwnerPid(); break;
         default:
             frame->rax = PuntNoSystemCall; // error
     }

@@ -22,3 +22,4 @@ int64_t spawn(const char* name);
 int64_t wait_pid(uint64_t pid, int64_t* code); // 0 or a PuntError, exit code in *code
 
 int64_t claim_display(struct PuntDisplay* display);
+uint64_t compositor_pid(); 

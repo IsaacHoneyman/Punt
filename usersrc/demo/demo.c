@@ -8,12 +8,12 @@
 
 int main(void) {
     PuntMessage msg;
-    int64_t result = ipc_receive(&msg, 1000);
-    if (result < 0 || msg.type != Introduction) return PuntScaredAndAlone;
-    uint64_t compPid = msg.data[0];
 
+    uint64_t compPid;
+    if ((compPid = compositor_pid()) == 0) return PuntScaredAndAlone;
+    
     ipc_send(compPid, &(PuntMessage){.type = CreateWindow, .data = {256, 256, 0x707061206F6D6564}});
-    result = ipc_receive(&msg, 1000);
+    int64_t result = ipc_receive(&msg, 1000);
     if (result < 0 || msg.type != CreatedWindow) return PuntBadArguments;
     if ((int64_t)msg.data[0] < 0) return (int64_t)msg.data[0];
 

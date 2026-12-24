@@ -25,7 +25,8 @@ typedef enum {
     PuntSend          = 0x30,
     PuntReceive       = 0x31,
     // Graphic
-    PuntClaimDisplay  = 0x40
+    PuntClaimDisplay  = 0x40,
+    PuntDisplayOwner  = 0x41
 } PuntSystemCode;
 
 typedef enum { // no type spec so supports old C versions

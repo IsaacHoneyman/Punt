@@ -18,11 +18,8 @@ int main(void) {
     prepareRender();
     drawRender();
 
-    int64_t pid = spawn("demo.elf");
-    ipc_send(pid, &(PuntMessage){.type = Introduction, .data = {getpid()}});
-
-    pid = spawn("demo.elf");
-    ipc_send(pid, &(PuntMessage){.type = Introduction, .data = {getpid()}});
+    spawn("demo.elf");
+    spawn("demo.elf");
 
     bool running = true;
     uint64_t lastButtons = 0;
