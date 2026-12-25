@@ -60,7 +60,7 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
         memcpy(title, &msg.data[2], 16);
 
         windows[i] = (Window){.used = true, .w = w, .h = h, .id = i, .ownerPid = msg.senderPid, 
-            .x = 40 + i * 30, .y = 40 + i * 30, .shareId = id, .pixels = pixels};
+            .x = 40 + i * 30, .y = 60 + i * 50, .shareId = id, .pixels = pixels};
         memcpy(windows[i].title, &msg.data[2], 16);
         *shareId = id;
 

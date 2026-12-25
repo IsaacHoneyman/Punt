@@ -24,10 +24,18 @@ static class FontGenerator
             uint8_t rows[16];
         } Glyph;
 
+        int64_t text_width(const Glyph* font, const char* text, uint8_t scale);
+
         """);
 
         source.Add($$"""
         #include "font.h"
+
+        int64_t text_width(const Glyph* font, const char* text, uint8_t scale) {
+            int64_t width = 0;
+            for (; *text; ++text) width += font[*text - ' '].width * scale;
+            return width;
+        }
 
         """);
 

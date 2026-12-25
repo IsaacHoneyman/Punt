@@ -4,12 +4,11 @@
 #include "keys.h"
 #include "rendering.h"
 #include "system_call_codes.h"
-#include "unistd.h"
 #include "window.h"
 #include <punt.h>
 #include <stdint.h>
 
-int main(void) {
+int main() {
     int64_t result = initRendering();
     if (result < 0)
         return result;
@@ -18,7 +17,7 @@ int main(void) {
     prepareRender();
     drawRender();
 
-    spawn("demo.elf");
+    spawn("minesweeper.elf");
     spawn("demo.elf");
 
     bool running = true;
@@ -116,7 +115,7 @@ int main(void) {
                     int64_t y = p.y - w->y;
                     if (x >= 0 && x < w->w && y >= 0 && y < w->h) {
                         PuntMessage event = {.type = MouseEvent,
-                                             .data = {x, y, buttons, w->id}};
+                            .data = {x, y, (pressed << 8) | buttons, w->id}};
                         ipc_send(w->ownerPid, &event);
                     }
                 }

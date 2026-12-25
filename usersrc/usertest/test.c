@@ -424,13 +424,36 @@ static void pointerChecks(void) {
     share_unmap(id);
 }
 
+static int argumentChild(int argc, char** argv) {
+    if (strcmp(argv[1], "count") == 0) return argc;
+    bool ok = argc == 4 && strcmp(argv[0], "usertest.elf") == 0 && strcmp(argv[2], "red") == 0 &&
+              strcmp(argv[3], "300") == 0 && argv[4] == NULL;
+    return ok ? 77 : -1;
+}
+
+static int64_t exitCodeOf(const char* line) {
+    int64_t pid = spawn(line), code;
+    PuntMessage m;
+    if (pid < 0) return pid;
+    if (wait_pid(pid, &code) != PuntNoError) return -1;
+    expect(&m, PuntChildExited);
+    return code;
+}
+
 static void spawnChecks(void) {
-    char name[66];
-    memset(name, 'a', 65);
-    name[65] = '\0';
-    check(spawn(name) == PuntBadAddress, "spawn with a 65 character name");
-    name[64] = '\0';
-    check(spawn(name) == PuntNoProgram, "spawn with a 64 character name is allowed (and not found)");
+    char line[257];
+    memset(line, 'a', 256);
+    line[256] = '\0';
+    check(spawn(line) == PuntBadAddress, "spawn with a 256 character line");
+    line[255] = '\0';
+    check(spawn(line) == PuntNoProgram, "spawn with a 255 character name (not found)");
+
+    check(exitCodeOf("usertest.elf split red 300") == 77, "arguments arrive split, ending in NULL");
+    check(exitCodeOf("usertest.elf  split   red 300  ") == 77, "repeated and trailing spaces make no empty arguments");
+    strcpy(line, "usertest.elf count");
+    for (size_t i = strlen(line); i + 2 <= 255; i += 2) strcpy(line + i, " a");
+    check(exitCodeOf(line) == 120, "a full length line of one letter arguments");
+
     check(spawn("") == PuntBadAddress, "spawn with an empty name");
     check(spawn("nope.elf") == PuntNoProgram, "spawn of a program not in the initrd");
 
@@ -572,7 +595,8 @@ static void killChecks(void) {
     expect(&r, PuntChildExited);
 }
 
-int main(void) {
+int main(int argc, char** argv) {
+    if (argc > 1) return argumentChild(argc, argv);
     PuntMessage first;
     if (ipc_receive(&first, 100) == PuntNoError && first.type == Serve) return serve();
     printfChecks();

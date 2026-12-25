@@ -4,8 +4,8 @@
 #include <stdint.h>
 
 static constexpr uint64_t MAX_WINDOW_COUNT = 32;
-static constexpr int WINDOW_BORDER = 2, WINDOW_TITLE = 24; 
-static constexpr int CLOSE_SIZE = 12, CLOSE_MARGIN = 6; 
+static constexpr int WINDOW_BORDER = 2, WINDOW_TITLE = 40; 
+static constexpr int CLOSE_SIZE = 24, CLOSE_MARGIN = 8; 
 
 typedef struct {
     uint64_t ownerPid;

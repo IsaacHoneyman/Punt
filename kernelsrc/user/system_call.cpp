@@ -63,10 +63,10 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             break;
         case PuntSpawn: {
             u64 len{frame->rsi};
-            if (len == 0 || len > 64 || !isUser(frame->rdi, len, false)) { frame->rax = PuntBadAddress; break; }
-            char name[65]; name[len] = '\0';
-            memcpy(name, reinterpret_cast<char*>(frame->rdi), len);
-            frame->rax = User::spawn(name, Scheduler::getCurrent()->id);
+            if (len == 0 || len > 255 || !isUser(frame->rdi, len, false)) { frame->rax = PuntBadAddress; break; }
+            char line[256]; line[len] = '\0';
+            memcpy(line, reinterpret_cast<char*>(frame->rdi), len);
+            frame->rax = User::spawn(line, Scheduler::getCurrent()->id);
             break;
         }
         case PuntWait: { // u64 pid, i64* code

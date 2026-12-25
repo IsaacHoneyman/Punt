@@ -108,7 +108,7 @@ void runCommand(const char *cmd, const char *args, usize argsLen) {
     else if (match("sched")) displayScheduler();
     else if (match("uptime")) displayUptime();
     else if (matchAllowArgs("sleep")) sleep(args);
-    else if (match("reboot")) reboot();
+    else if ((match("reboot")) || (match("exit"))) reboot();
     else if (matchAllowArgs("run")) run(args, argsLen);
     else if (match("ls")) listFiles();
     else if (!Tests::run(cmd, argsLen)) respond(UNKNOWN_COMMAND_MESSAGE);

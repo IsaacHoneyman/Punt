@@ -44,9 +44,9 @@ USER_ELFS    := $(USER_PROGS:%=build/usersrc/%.elf)
 LIBC_SRCS    := $(shell find usersrc/libc -name '*.S' -o -name '*.c' 2>/dev/null)
 LIBC_OBJS    := $(LIBC_SRCS:usersrc/%=build/usersrc/%.o) $(SHARED_SRCS:shared/%=build/shared/user/%.o)
 
-# Windowed at the framebuffer's real size (Ctrl+Alt+F toggles fullscreen)
+# Fullscreen; 1:1 on a 1920x1080 monitor, as limine.conf sets that resolution (Ctrl+Alt+F toggles fullscreen)
 QEMU := qemu-system-x86_64 -M q35 -m 256m -cdrom $(ISO) -serial stdio -no-reboot \
-        -display gtk
+        -display gtk,full-screen=on,zoom-to-fit=on
 
 .PHONY: all run debug clean help
 

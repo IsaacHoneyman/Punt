@@ -7,5 +7,8 @@ typedef struct {
     const uint8_t* pixels;
 } Sprite;
 
+extern const Sprite MINE_SPRITE;
 extern const Sprite CROSS_SPRITE;
+extern const Sprite FLAG_SPRITE;
 extern const Sprite ARROW_SPRITE;
+extern const Sprite RESTART_SPRITE;
