@@ -9,7 +9,12 @@ void* realloc(void* p, size_t size);
 
 long strtol(const char* s, char** end, int base);
 int atoi(const char* s);
+double atof(const char* s);
 
 #define RAND_MAX 2147483647
 int rand(void);
 void srand(unsigned seed);
+
+int abs(int x); 
+
+int system(const char* command);

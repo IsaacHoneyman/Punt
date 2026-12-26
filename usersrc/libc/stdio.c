@@ -1,3 +1,4 @@
+#include <__stdarg_va_list.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -5,6 +6,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+struct FILE {
+    int fd;
+};
+
+static FILE FD1 = {.fd = 1}, FD2 = {.fd = 2};
+FILE* stdout = &FD1, *stderr = &FD2;
 
 // --- Sinks ---
 
@@ -24,13 +32,14 @@ static void bufferPut(char c, void* context) {
 static constexpr int FDC_BUFFER_SIZE = 128;
 
 typedef struct {
+    int fd;
     char data[FDC_BUFFER_SIZE];
     size_t used;
     bool failed;
 } FileDescriptorContext;
 
 static void fdFlush(FileDescriptorContext* fdc) {
-    if (fdc->used > 0 && write(1, fdc->data, fdc->used) < 0) fdc->failed = true;
+    if (fdc->used > 0 && write(fdc->fd, fdc->data, fdc->used) < 0) fdc->failed = true;
     fdc->used = 0;
 }
 
@@ -271,10 +280,13 @@ static int format(Sink sink, void* sinkContext, const char* s, va_list args) {
     return out.count;
 }
 
-int vsnprintf(char *buf, size_t size, const char *fmt, va_list args) {
-    BufferContext bc = {buf, size, 0};
-    int n = format(bufferPut, &bc, fmt, args);
-    if (size > 0) buf[bc.pos < size ? bc.pos : size - 1] = '\0';
+// --- Output ---
+
+int printf(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    int n = vprintf(fmt, args);
+    va_end(args);
     return n;
 }
 
@@ -286,17 +298,28 @@ int snprintf(char *buf, size_t size, const char *fmt, ...) {
     return n;
 }
 
+int vsnprintf(char *buf, size_t size, const char *fmt, va_list args) {
+    BufferContext bc = {buf, size, 0};
+    int n = format(bufferPut, &bc, fmt, args);
+    if (size > 0) buf[bc.pos < size ? bc.pos : size - 1] = '\0';
+    return n;
+}
+
 int vprintf(const char* fmt, va_list args) {
-    FileDescriptorContext fdc = {.used = 0, .failed = false};
+    return vfprintf(stdout, fmt, args);
+}
+
+int vfprintf(FILE* file, const char* fmt, va_list args) {
+    FileDescriptorContext fdc = {.fd = file->fd, .used = 0, .failed = false};
     int n = format(fdPut, &fdc, fmt, args);
     fdFlush(&fdc);
     return fdc.failed ? EOF : n;
 }
 
-int printf(const char* fmt, ...) {
+int fprintf(FILE *file, const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
-    int n = vprintf(fmt, args);
+    int n = vfprintf(file, fmt, args);
     va_end(args);
     return n;
 }
@@ -306,9 +329,47 @@ int putchar(int c) {
     return write(1, &byte, 1) < 0 ? EOF : byte;
 }
 
+int putc(int c, FILE* file) {
+    unsigned char byte = (unsigned char)c;
+    return write(file->fd, &byte, 1) < 0 ? EOF : byte;
+}
+
 int puts(const char* s) {
     if (write(1, s, strlen(s)) < 0 || write(1, "\n", 1) < 0) return EOF;
     return 0;
+}
+
+int sscanf(const char* s, const char* fmt, ...) {
+    int count = 0;
+    va_list args;
+    va_start(args, fmt);
+
+    for (; *fmt; ++fmt) {
+        if (*fmt == ' ') {
+            while (*s == ' ') ++s;
+        }
+        else if (*fmt == '%') {
+            int base = 0;
+            switch (*++fmt) {
+                case 'd': case 'i': base = 10; break;
+                case 'x': base = 16; break;
+                case 'o': base = 8; break;
+            }
+            if (base == 0) break;
+
+            char* end;
+            long value = strtol(s, &end, base);
+            if (end == s) break;
+            *va_arg(args, int*) = (int)value;
+            s = end;
+            ++count;
+        }
+        else if (*fmt == *s) ++s;
+        else break;
+    }
+
+    va_end(args);
+    return count;
 }
 
 // --- Input ---
@@ -328,10 +389,6 @@ int getchar(void) {
 
 // --- Files ---
 
-struct FILE {
-    int fd;
-};
-
 FILE* fopen(const char* path, const char* mode) {
     if (!mode || *mode != 'r') return NULL;
     int result = open(path);
@@ -349,8 +406,20 @@ size_t fread(void* out, size_t size, size_t count, FILE* file) {
     return result / size;
 }
 
+size_t fwrite(const void* data, size_t size, size_t count, FILE* file) {
+    if (size == 0 || count == 0) return 0;
+    ssize_t result = write(file->fd, data, size * count);
+    if (result < 0) return 0;
+    return result / size;
+}
+
 int fseek(FILE* file, long offset, int whence) {
     return lseek(file->fd, offset, whence) < 0 ? -1 : 0;
+}
+
+int fflush(FILE* file) { // output always flushes so doesnt do anything
+    (void)file;
+    return 0;
 }
 
 long ftell(FILE *file) {
@@ -362,4 +431,14 @@ int fclose(FILE* file) {
     int result = close(file->fd);
     free(file);
     return result < 0 ? EOF : 0;
+}
+
+int remove(const char* path) { // wait for FAT to implement
+    (void)path;
+    return -1;
+}
+
+int rename(const char* from, const char* to) { // wait for FAT to implement
+    (void)from, (void)to;
+    return - 1;
 }

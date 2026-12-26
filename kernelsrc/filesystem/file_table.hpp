@@ -3,7 +3,7 @@
 namespace Intrid { struct File; }
 
 struct DescriptorTable {
-    DescriptorTable() : table{{Descriptor::Kind::ConsoleIn}, {Descriptor::Kind::ConsoleOut}} {}
+    DescriptorTable() : table{ {Descriptor::Kind::ConsoleIn}, {Descriptor::Kind::ConsoleOut}, {Descriptor::Kind::ConsoleOut} } {}
 
     struct Descriptor {
         enum class Kind { 

@@ -177,6 +177,30 @@ long strtol(const char *s, char **end, int base) {
 
 int atoi(const char *s) { return (int)strtol(s, NULL, 10); }
 
+double atof(const char *s) {
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\v' || *s == '\f' || *s == '\r') ++s;
+    bool negative = false;
+    if (*s == '+') { ++s; }
+    else if (*s == '-') { ++s; negative = true; }
+
+    double value = 0;
+    double scale = 1;
+    bool seenPoint = false;
+    for (; *s; ++s) {
+        if (*s >= '0' && *s <= '9') {
+            value = value * 10 + *s - '0';
+            if (seenPoint) scale *= 10;
+        }
+        else if (*s == '.' && !seenPoint) {
+            seenPoint = true;
+        }
+        else break; 
+    }
+
+    value /= scale;
+    return negative ? -value : value;
+}
+
 // --- Random ---
 
 static uint64_t rState = 1;
@@ -185,5 +209,12 @@ void srand(unsigned seed) { rState = seed; }
 int rand(void) { // thank you claude for the bs numbers, close to musl
     rState = rState * 6364136223846793005u + 1442695040888963407u;
     return (int)(rState >> 33);
+}
+
+int abs(int x) { return x < 0 ? -x : x; }
+
+int system(const char* command) {
+    (void)command;
+    return -1;
 }
 

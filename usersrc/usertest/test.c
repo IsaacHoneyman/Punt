@@ -1,8 +1,13 @@
+#include <assert.h>
+#include <ctype.h>
+#include <math.h>
 #include <punt.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "inter_process.h"
 #include "system_call_codes.h"
@@ -243,10 +248,12 @@ static void numberChecks(void) {
 
 static void systemCallChecks(void) {
     check(getpid() > 0, "getpid");
-    check(write(2, "x", 1) == PuntBadFileDescriptor, "write to fd 2 is rejected");
+    check(write(2, "", 0) == 0, "fd 2 is open for writing");
+    check(write(3, "x", 1) == PuntBadFileDescriptor, "write to an fd that isn't open is rejected");
     check(write(1, (const void*)0xFFFF800000000000ull, 1) == PuntBadAddress, "write from a kernel address is rejected");
     char in[4];
-    check(read(1, in, sizeof in) == PuntBadFileDescriptor, "read from fd 1 is rejected");
+    check(read(1, in, sizeof in) == PuntBadFileDescriptor && read(2, in, sizeof in) == PuntBadFileDescriptor,
+          "read from fds 1 and 2 is rejected");
     check(read(0, (void*)0xFFFF800000000000ull, 4) == PuntBadAddress, "read into a kernel address is rejected");
     check(read(0, (void*)(0x800000000000ull - 2), 4) == PuntBadAddress, "read past the end of user space is rejected");
     check(read(0, in, 0) == 0, "read of 0 bytes returns at once");
@@ -427,6 +434,15 @@ static void pointerChecks(void) {
 static int argumentChild(int argc, char** argv) {
     if (strcmp(argv[1], "count") == 0) return argc;
     if (strcmp(argv[1], "fd3") == 0) return lseek(3, 0, SEEK_CUR);
+    if (strcmp(argv[1], "noerr") == 0)
+        return close(2) == PuntNoError && fprintf(stderr, "x") == EOF && putc('x', stderr) == EOF &&
+               fwrite("x", 1, 1, stderr) == 0 && fprintf(stdout, "%s", "") == 0 ? 78 : -1;
+    if (strcmp(argv[1], "assert") == 0) {
+        close(2);
+        assert(argc == 2);
+        assert(argc == 3);
+        return 1;
+    }
     if (strcmp(argv[1], "closed") == 0) return close(1) == PuntNoError ? write(1, "x", 1) : 1;
     bool ok = argc == 4 && strcmp(argv[0], "usertest.elf") == 0 && strcmp(argv[2], "red") == 0 &&
               strcmp(argv[3], "300") == 0 && argv[4] == NULL;
@@ -529,8 +545,8 @@ static void fileChecks(void) {
 
     check(lseek(0, 0, SEEK_CUR) == PuntBadFileDescriptor && lseek(1, 0, SEEK_CUR) == PuntBadFileDescriptor,
           "the console can't be seeked");
-    check(close(2) == PuntBadFileDescriptor && close(16) == PuntBadFileDescriptor && close(-1) == PuntBadFileDescriptor,
-          "close of fds 2, 16 and -1");
+    check(close(3) == PuntBadFileDescriptor && close(16) == PuntBadFileDescriptor && close(-1) == PuntBadFileDescriptor,
+          "close of fds 3 (not open), 16 and -1");
     check(read(16, a, 4) == PuntBadFileDescriptor && read(-1, a, 4) == PuntBadFileDescriptor &&
           lseek(16, 0, SEEK_SET) == PuntBadFileDescriptor, "read and lseek reject fds outside the table");
 }
@@ -579,6 +595,81 @@ static void stdioFileChecks(void) {
     if (!f) return;
     check(fread(a, 1, 4, f) == 0 && ftell(f) == -1 && fseek(f, 0, SEEK_SET) == -1, "fread, ftell and fseek report a closed fd");
     check(fclose(f) == EOF, "fclose reports a closed fd");
+}
+
+static void newStringChecks(void) {
+    char d[12], name[8] = {'E', '1', 'M', '1', 'S', 'K', 'Y', 'X'}, lower[8] = {'e', '1', 'm', '1', 's', 'k', 'y', 'x'};
+    memset(d, '#', sizeof d);
+    check(strncpy(d, "abc", 6) == d && memcmp(d, "abc\0\0\0######", 12) == 0, "strncpy pads with zeros up to n");
+    memset(d, '#', sizeof d);
+    strncpy(d, name, 8);
+    check(memcmp(d, "E1M1SKYX####", 12) == 0, "strncpy of 8 unterminated characters adds no terminator");
+
+    const char* path = "a/b/c";
+    check(strrchr(path, '/') == path + 3, "strrchr finds the last match");
+    check(strrchr(path, 'z') == NULL && strrchr(path, '\0') == path + 5, "strrchr misses, and finds the terminator");
+    const char* text = "aaab doom doom";
+    check(strstr(text, "doom") == text + 5, "strstr finds the first match");
+    check(strstr(text, "aab") == text + 1, "strstr goes back after a partial match");
+    check(strstr("doom", "om") != NULL && strstr("doom", "dm") == NULL && strstr("do", "doom") == NULL, "strstr at the end, and misses");
+    check(strstr(text, "") == text, "strstr with nothing to find");
+
+    char* copy = strdup("longer than eight characters");
+    check(copy && strcmp(copy, "longer than eight characters") == 0, "strdup copies the whole string");
+    free(copy);
+
+    check(strcasecmp("DooM", "dOOm") == 0 && strcasecmp("", "") == 0, "strcasecmp ignores case");
+    check(sign(strcasecmp("ABC", "abd")) == -1 && sign(strcasecmp("abd", "ABC")) == 1, "strcasecmp order");
+    check(sign(strcasecmp("doom", "DOOMED")) == -1 && sign(strcasecmp("DOOMED", "doom")) == 1, "strcasecmp prefix sorts first");
+    check(strcasecmp("[", "{") != 0 && strcasecmp("@", "`") != 0, "strcasecmp only folds letters");
+    check(strncasecmp(name, lower, 8) == 0, "strncasecmp on unterminated arrays");
+    check(strncasecmp("DOOMx", "doomy", 4) == 0 && strncasecmp("DOOMx", "doomy", 5) != 0, "strncasecmp stops at n");
+
+    check(toupper('a') == 'A' && toupper('z') == 'Z' && toupper('A') == 'A', "toupper on letters");
+    check(toupper('`') == '`' && toupper('{') == '{' && toupper('1') == '1' && toupper(0) == 0, "toupper leaves the rest alone");
+    check(isspace(' ') && isspace('\t') && isspace('\n') && isspace('\r') && !isspace('a') && !isspace(0), "isspace");
+}
+
+static bool near(double a, double b) { return fabs(a - b) < 1e-9; }
+
+static void newStdlibChecks(void) {
+    check(abs(-5) == 5 && abs(5) == 5 && abs(0) == 0, "abs");
+    check(fabs(-2.5) == 2.5 && fabs(2.5) == 2.5, "fabs");
+    check(near(atof("2.75"), 2.75) && near(atof("  -0.5"), -0.5) && near(atof("+3"), 3), "atof with signs and spaces");
+    check(near(atof(".5"), 0.5) && near(atof("5."), 5) && near(atof("123.456"), 123.456), "atof around the point");
+    check(near(atof("2.5abc"), 2.5) && near(atof("1.2.3"), 1.2), "atof stops at the first bad character");
+    check(atof("") == 0 && atof("abc") == 0 && atof("-") == 0, "atof with no number gives 0");
+    check(system("ls") == -1 && remove("a") == -1 && rename("a", "b") == -1 && mkdir("a", 0755) == -1,
+          "system, remove, rename and mkdir fail");
+}
+
+static void sscanfChecks(void) {
+    int a = -9, b = -9;
+    check(sscanf("640x400", "%dx%d", &a, &b) == 2 && a == 640 && b == 400, "sscanf reads two numbers");
+    check(sscanf("0x1F", " 0x%x", &a) == 1 && a == 31, "sscanf hex");
+    check(sscanf("017", " 0%o", &a) == 1 && a == 15, "sscanf octal");
+    check(sscanf("  -42", " %i", &a) == 1 && a == -42, "sscanf skips spaces and reads a sign");
+    a = b = -9;
+    check(sscanf("5,", "%d,%d", &a, &b) == 1 && a == 5 && b == -9, "sscanf stops when the text runs out");
+    a = -9;
+    check(sscanf("abc", "%d", &a) == 0 && sscanf("12", "0x%x", &a) == 0 && a == -9, "sscanf mismatches store nothing");
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wformat"
+#pragma clang diagnostic ignored "-Wformat-invalid-specifier"
+    check(sscanf("5", "%q", &a) == 0 && sscanf("5", "%", &a) == 0 && a == -9, "sscanf stops at formats it doesn't know");
+#pragma clang diagnostic pop
+}
+
+static void streamChecks(void) {
+    check(fprintf(stdout, "usertest: %s", "stdout") == 16, "fprintf to stdout returns the length");
+    check(putc(' ', stdout) == ' ' && putc('+', stderr) == '+', "putc returns the character");
+    check(fwrite(" stderr\n", 4, 2, stderr) == 2, "fwrite returns items, not bytes");
+    check(fflush(stdout) == 0, "fflush");
+    FILE* f = fopen("usertest.elf", "r");
+    check(f && fprintf(f, "x") == EOF && putc('x', f) == EOF && fwrite("x", 1, 1, f) == 0, "writing to a file fails");
+    if (f) fclose(f);
+    check(exitCodeOf("usertest.elf noerr") == 78, "stderr is fd 2, and closing it leaves stdout working");
+    check(exitCodeOf("usertest.elf assert") == 134, "a failed assert exits with 134, a true one carries on");
 }
 
 static void echoChecks(void) {
@@ -729,6 +820,10 @@ int main(int argc, char** argv) {
     spawnChecks();
     fileChecks();
     stdioFileChecks();
+    newStringChecks();
+    newStdlibChecks();
+    sscanfChecks();
+    streamChecks();
     echoChecks();
     endServer(Exit, -4, -4, "negative exit code (-4, same value as PuntMissingPid) arrives intact");
     endServer(Crash, 0, 128 + 14, "a crashing child is reported as 128 + the page fault vector");

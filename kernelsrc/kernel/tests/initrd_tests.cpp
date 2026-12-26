@@ -85,7 +85,6 @@ void Tests::initrdRejectTest() {
     const Initrd::File* last = Initrd::get(Initrd::count() - 1);
     if (!first || !last) fail("no files loaded", 0);
     if (first->data != a.data + BLOCK) fail("first file isn't the first entry", first->data - a.data);
-    if (first->size % BLOCK == 0) fail("first file needs padding for the padding check", first->size);
     u64 filesEnd = (last->data - a.data) + alignUp(last->size, BLOCK);
     usize liveCount = Initrd::count();
 
@@ -118,7 +117,7 @@ void Tests::initrdRejectTest() {
     reject("size byte 0x80 accepted", [&]{ copy[SIZE + 10] = static_cast<u8>(0x80); }, a.size);
     reject("size past the end accepted", [&]{ memcpy(copy + SIZE, "77777777777", 11); }, a.size);
     reject("prefix accepted", [&]{ copy[PREFIX] = 'x'; }, a.size);
-    reject("data without its padding accepted", []{}, BLOCK + first->size);
+    reject("data without its padding accepted", [&]{ memcpy(copy + SIZE, "00000000001", 11); }, BLOCK + 1);
     reject("missing end marker accepted", []{}, filesEnd);
 
     Heap::free(copy);

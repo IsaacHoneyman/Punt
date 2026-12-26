@@ -1,8 +1,12 @@
 #include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "system_call.h"
 #include "system_call_codes.h"
 #include <stdint.h>
+
+int errno;
 
 ssize_t write(int fd, const void *buf, size_t len) { 
     return system_call3(PuntWrite, fd, (uint64_t)buf, len); 
@@ -33,3 +37,7 @@ int close(int fd) {
     return system_call1(PuntClose, fd);
 }
 
+int mkdir(const char* path, int mode) {
+    (void)path, (void)mode;
+    return -1;
+}

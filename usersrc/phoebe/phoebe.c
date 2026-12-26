@@ -59,7 +59,7 @@ int main() {
             }
             case PuntKeyEvent: {
                 if (msg.data[0] == KeyEscape && msg.data[2] && 
-                msg.data[3] & PUNT_MOD_ALT && msg.data[3] & PUNT_MOD_CTRL) {
+                msg.data[3] & PUNT_MOD_SHIFT && msg.data[3] & PUNT_MOD_CTRL) {
                     running = false;
                     break;
                 }
