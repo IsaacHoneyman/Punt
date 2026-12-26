@@ -1,6 +1,7 @@
 #include "rendering.h"
 #include "cursor.h"
 #include "display.h"
+#include "dock.h"
 #include "draw.h"
 #include "font.h"
 #include "sprite.h"
@@ -13,9 +14,6 @@
 #include <stdlib.h>
 #include <util.h>
 
-static constexpr colour DESKTOP       = 0x231F3A;
-static constexpr colour TITLE_BAR     = 0x1C1A2E;
-static constexpr colour WINDOW_EDGE   = 0x37335A;
 static constexpr colour WINDOW_FOCUSED_EDGE = 0x8B7FD6;
 
 static PuntDisplay display;
@@ -42,8 +40,13 @@ static void prepareWindow(Window* window, colour edgeCol) {
 }
 
 void prepareRender() {
-    draw_rect(&canvas, 0, 0, canvas.width, canvas.height, DESKTOP);
+    int64_t bw = BACKGROUND_SPRITE.width, bh = BACKGROUND_SPRITE.height;
+    int64_t scale = max((canvas.width + bw - 1) / bw, (canvas.height + bh - 1) / bh);
+    draw_sprite(&canvas, &BACKGROUND_SPRITE, (canvas.width - bw * scale) / 2,
+    (canvas.height - bh * scale) / 2, scale);
     draw_text_centred(&canvas, EVANS_MONO_FONT, "Punt OS", canvas.width / 2, 50, COLOUR_TEXT, true, 6);
+
+    drawDock(&canvas);
 
     Window* w, *focused = focusedWindow();
     for (uint64_t i = 0; (w = windowAtPriority(i)); ++i)    

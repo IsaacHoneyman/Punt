@@ -426,6 +426,8 @@ static void pointerChecks(void) {
 
 static int argumentChild(int argc, char** argv) {
     if (strcmp(argv[1], "count") == 0) return argc;
+    if (strcmp(argv[1], "fd3") == 0) return lseek(3, 0, SEEK_CUR);
+    if (strcmp(argv[1], "closed") == 0) return close(1) == PuntNoError ? write(1, "x", 1) : 1;
     bool ok = argc == 4 && strcmp(argv[0], "usertest.elf") == 0 && strcmp(argv[2], "red") == 0 &&
               strcmp(argv[3], "300") == 0 && argv[4] == NULL;
     return ok ? 77 : -1;
@@ -460,6 +462,77 @@ static void spawnChecks(void) {
     int64_t code;
     check(wait_pid((uint64_t)getpid(), &code) == PuntMissingPid, "wait on yourself");
     check(wait_pid(0, &code) == PuntMissingPid, "wait on a task that isn't your child");
+}
+
+static void fileChecks(void) {
+    char longName[102], a[64], b[64];
+    memset(longName, 'a', 101);
+    longName[101] = '\0';
+    check(open("nope.txt") == PuntNoFile, "open a file that doesn't exist");
+    check(open("") == PuntBadAddress && open(longName) == PuntBadAddress, "open with an empty or 101 character name");
+    longName[100] = '\0';
+    check(open(longName) == PuntNoFile, "open with a 100 character name (not found)");
+
+    int fd = open("usertest.elf");
+    check(fd == 3, "the first file opened gets fd 3");
+    if (fd != 3) return;
+    check(read(fd, a, 4) == 4 && memcmp(a, "\x7F" "ELF", 4) == 0, "read starts at the beginning of the file");
+    check(lseek(fd, 0, SEEK_CUR) == 4, "read moved the position on by the bytes copied");
+
+    int64_t size = lseek(fd, 0, SEEK_END);
+    check(size > 4096, "SEEK_END gives the file size");
+    memset(a, 0x5A, sizeof a);
+    check(read(fd, a, sizeof a) == 0 && a[0] == 0x5A, "read at the end gives 0 and leaves the buffer alone");
+    check(lseek(fd, -5, SEEK_END) == size - 5, "SEEK_END with a negative offset");
+    check(read(fd, a, sizeof a) == 5 && a[5] == 0x5A && a[63] == 0x5A, "a read past the end stops at the last byte");
+    check(lseek(fd, 0, SEEK_CUR) == size, "a short read leaves the position at the end");
+
+    check(lseek(fd, 100, SEEK_SET) == 100 && lseek(fd, 20, SEEK_CUR) == 120 && lseek(fd, -40, SEEK_CUR) == 80,
+          "SEEK_SET and SEEK_CUR, forwards and backwards");
+    check(lseek(fd, -1, SEEK_SET) == 0 && lseek(fd, INT64_MIN, SEEK_SET) == 0, "seeking before the start stops at 0");
+    check(lseek(fd, 1, SEEK_END) == size && lseek(fd, INT64_MAX, SEEK_SET) == size, "seeking past the end stops at the end");
+    check(lseek(fd, 0, 3) == PuntBadArguments && lseek(fd, 0, -1) == PuntBadArguments, "unknown whence is rejected");
+
+    lseek(fd, 0, SEEK_SET);
+    int64_t total = 0, n;
+    while ((n = read(fd, buf, 100)) > 0) total += n;
+    check(n == 0 && total == size, "reading in a loop covers the whole file");
+
+    lseek(fd, 0, SEEK_SET);
+    check(read(fd, (void*)0xFFFF800000000000ull, 4) == PuntBadAddress &&
+          read(fd, (void*)(uintptr_t)&check, 4) == PuntBadAddress, "read a file into the kernel or read-only code");
+    check(lseek(fd, 0, SEEK_CUR) == 0, "a rejected read doesn't move the position");
+    check(write(fd, "x", 1) == PuntBadFileDescriptor, "write to a file is rejected");
+
+    int second = open("usertest.elf");
+    check(second == 4, "a second open of the same file gets the next fd");
+    lseek(second, 64, SEEK_SET);
+    check(lseek(fd, 0, SEEK_CUR) == 0, "each fd has its own position");
+    lseek(fd, 64, SEEK_SET);
+    check(read(fd, a, sizeof a) == 64 && read(second, b, sizeof b) == 64 && memcmp(a, b, sizeof a) == 0,
+          "both fds read the same bytes");
+    check(exitCodeOf("usertest.elf fd3") == PuntBadFileDescriptor, "a child can't use its parent's fds");
+    check(exitCodeOf("usertest.elf closed") == PuntBadFileDescriptor, "write(1) fails after close(1)");
+
+    check(close(fd) == PuntNoError && close(fd) == PuntBadFileDescriptor, "closing twice is rejected");
+    check(read(fd, a, 4) == PuntBadFileDescriptor && lseek(fd, 0, SEEK_SET) == PuntBadFileDescriptor,
+          "read and lseek fail on a closed fd");
+    check(open("usertest.elf") == fd && lseek(fd, 0, SEEK_CUR) == 0, "open reuses the lowest free fd, back at position 0");
+
+    bool filled = true;
+    for (int i = 5; i < 16; ++i) filled &= open("usertest.elf") == i;
+    check(filled, "13 files can be open at once");
+    check(open("usertest.elf") == PuntTooMany, "the 14th is rejected");
+    bool closed = true;
+    for (int i = 3; i < 16; ++i) closed &= close(i) == PuntNoError;
+    check(closed, "close them all");
+
+    check(lseek(0, 0, SEEK_CUR) == PuntBadFileDescriptor && lseek(1, 0, SEEK_CUR) == PuntBadFileDescriptor,
+          "the console can't be seeked");
+    check(close(2) == PuntBadFileDescriptor && close(16) == PuntBadFileDescriptor && close(-1) == PuntBadFileDescriptor,
+          "close of fds 2, 16 and -1");
+    check(read(16, a, 4) == PuntBadFileDescriptor && read(-1, a, 4) == PuntBadFileDescriptor &&
+          lseek(16, 0, SEEK_SET) == PuntBadFileDescriptor, "read and lseek reject fds outside the table");
 }
 
 static void echoChecks(void) {
@@ -608,6 +681,7 @@ int main(int argc, char** argv) {
     mailboxChecks();
     pointerChecks();
     spawnChecks();
+    fileChecks();
     echoChecks();
     endServer(Exit, -4, -4, "negative exit code (-4, same value as PuntMissingPid) arrives intact");
     endServer(Crash, 0, 128 + 14, "a crashing child is reported as 128 + the page fault vector");

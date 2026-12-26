@@ -19,13 +19,22 @@ void draw_rect(Canvas *canvas, int64_t x, int64_t y, int64_t w, int64_t h, colou
 }
 
 void draw_sprite(Canvas* canvas, const Sprite* sprite, int64_t x, int64_t y, uint8_t scale) {
-    for (int64_t j = max(0, canvas->top - y); j < min(sprite->height * scale, canvas->bottom - y); ++j)
-        for (int64_t i = max(0, canvas->left - x); i < min(sprite->width * scale, canvas->right - x); ++i) {
-            int64_t pixel = (j / scale) * sprite->width + (i / scale);
+    int64_t left = max(x, canvas->left), right  = min(x + (int64_t)sprite->width * scale, canvas->right);
+    int64_t top  = max(y, canvas->top),  bottom = min(y + (int64_t)sprite->height * scale, canvas->bottom);
+
+    for (int64_t sy = (top - y) / scale; y + sy * scale < bottom; ++sy) {
+        int64_t blockTop = max(y + sy * scale, top), blockBottom = min(y + (sy + 1) * scale, bottom);
+        for (int64_t sx = (left - x) / scale; x + sx * scale < right; ++sx) {
+            int64_t pixel = sy * sprite->width + sx;
             uint8_t index = (sprite->pixels[pixel / 2] >> (pixel % 2 * 4)) & 0xF;
             if (index == 15) continue; // transparent
-            canvas->pixels[(y + j) * canvas->width + (x + i)] = sprite->colour[index];
+            colour col = sprite->colour[index];
+            int64_t blockLeft = max(x + sx * scale, left), blockRight = min(x + (sx + 1) * scale, right);
+            for (int64_t j = blockTop; j < blockBottom; ++j)
+                for (int64_t i = blockLeft; i < blockRight; ++i)
+                    canvas->pixels[j * canvas->width + i] = col;
         }
+    }
 }
 
 void draw_text(Canvas* canvas, const Glyph* font, const char* text, int64_t x, int64_t y, 

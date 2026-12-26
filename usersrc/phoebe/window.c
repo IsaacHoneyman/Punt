@@ -4,6 +4,7 @@
 #include "rendering.h"
 #include "system_call_codes.h"
 #include "unistd.h"
+#include "util.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -59,8 +60,10 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
         char title[17]; title[16] = '\0';
         memcpy(title, &msg.data[2], 16);
 
+        int64_t roomX = max(1, (int64_t)screenWidth() - (int64_t)w - 40);
+        int64_t roomY = max(1, (int64_t)screenHeight() - (int64_t)h - 60 - 80);
         windows[i] = (Window){.used = true, .w = w, .h = h, .id = i, .ownerPid = msg.senderPid, 
-            .x = 40 + i * 30, .y = 60 + i * 50, .shareId = id, .pixels = pixels};
+            .x = 40 + (i * 30) % roomX, .y = 60 + (i * 50) % roomY, .shareId = id, .pixels = pixels};
         memcpy(windows[i].title, &msg.data[2], 16);
         *shareId = id;
 

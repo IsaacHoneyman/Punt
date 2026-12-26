@@ -3,6 +3,7 @@
 #include "cpu/x86.hpp"
 #include "display.h"
 #include "drivers/frame_buffer.hpp"
+#include "filesystem/file_table.hpp"
 #include "memory/hhdm.hpp"
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
@@ -44,6 +45,8 @@ extern "C" void systemCall();
 
 // args: 1=rdi, 2=rsi, 3=rdx, 4=r10, 5=r8, 6=r9, return=rax (c convention)
 extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
+    using Kind = DescriptorTable::Descriptor::Kind;
+
     i64 code{frame->rax};
     frame->rax = PuntNoError; // ran as expected (when no value is needed)
 
@@ -81,7 +84,8 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
         // File
         case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
-            if (fd != 1) { frame->rax = PuntBadFileDescriptor; break; }
+            if (Scheduler::getCurrent()->descriptors.kind(fd) != Kind::ConsoleOut) 
+                { frame->rax = PuntBadFileDescriptor; break; }
             if (!isUser(frame->rsi, len, false)) { frame->rax = PuntBadAddress; break; }
 
             char* buf = reinterpret_cast<char*>(frame->rsi);
@@ -91,13 +95,42 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
         }
         case PuntRead: {
             u64 fd = frame->rdi, max = frame->rdx;
-            if (fd != 0) { frame->rax = PuntBadFileDescriptor; break; }
             if (!isUser(frame->rsi, max, true)) { frame->rax = PuntBadAddress; break; }
             if (max == 0) { frame->rax = 0; break; }
-            char buf[128];
-            u64 iLen = KernelConsole::readLine(buf, 128);
-            memcpy(reinterpret_cast<char*>(frame->rsi), buf, min(iLen, max));
-            frame->rax = min(iLen, max);
+            switch (Scheduler::getCurrent()->descriptors.kind(fd)) {
+                case Kind::ConsoleIn: {
+                    char buf[128];
+                    u64 iLen = KernelConsole::readLine(buf, 128);
+                    memcpy(reinterpret_cast<char*>(frame->rsi), buf, min(iLen, max));
+                    frame->rax = min(iLen, max);
+                    break;
+                }
+                case Kind::File: {
+                    frame-> rax = Scheduler::getCurrent()->descriptors.read(
+                        fd, reinterpret_cast<char*>(frame->rsi), max);
+                    break;
+                }
+                default:
+                    frame->rax = PuntBadFileDescriptor; break;
+            }
+            break;
+        }
+        case PuntOpen: {
+            u64 len{frame->rsi};
+            if (len == 0 || len > 100 || !isUser(frame->rdi, len, false)) 
+                { frame->rax = PuntBadAddress; break; }
+            char path[101]; path[len] = '\0';
+            memcpy(path, reinterpret_cast<char*>(frame->rdi), len);
+            frame->rax = Scheduler::getCurrent()->descriptors.open(path);
+            break;
+        }
+        case PuntSeek: {
+            frame->rax = Scheduler::getCurrent()->descriptors.seek(
+                frame->rdi, frame->rsi, frame->rdx);
+            break;
+        }
+        case PuntClose: {
+            frame->rax = Scheduler::getCurrent()->descriptors.close(frame->rdi);
             break;
         }
         // Memory

@@ -12,3 +12,5 @@ int putchar(int c);
 int puts(const char* s);
 
 int getchar(void);
+
+typedef struct FILE FILE;

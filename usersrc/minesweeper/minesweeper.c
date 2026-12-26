@@ -10,7 +10,7 @@
 #include <util.h>
 #include <stdio.h>
 
-static constexpr uint32_t CELL_SIZE = 32, CELL_COUNT = 9, MINE_COUNT = 10, INFO_SIZE = 40;
+static constexpr uint32_t CELL_SIZE = 32, CELL_COUNT = 16, MINE_COUNT = 40, INFO_SIZE = 40;
 static constexpr uint8_t MINE = 1, OPEN = 2, FLAG = 4;
 
 static constexpr colour CLOSED_COLOUR = 0x4A4478;

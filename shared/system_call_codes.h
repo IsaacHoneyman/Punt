@@ -15,6 +15,9 @@ typedef enum {
     // Files - 0x10 - 0x1F
     PuntWrite         = 0x10,
     PuntRead          = 0x11,
+    PuntOpen          = 0x12,
+    PuntSeek          = 0x13,
+    PuntClose         = 0x14,
     // Memory - 0x20 - 0x2F
     PuntGrowHeap      = 0x20,
     PuntShareCreate   = 0x21,
@@ -46,6 +49,14 @@ typedef enum { // no type spec so supports old C versions
     PuntBadArguments      = -13,
     PuntScaredAndAlone    = -14,
     PuntKilled            = -15,
+    PuntNoFile            = -16,
     PuntNoSystemCall      = -32768,
 } PuntError;
+
+typedef enum {
+    PuntSeekStart   = 0,
+    PuntSeekCurrent = 1,
+    PuntSeekEnd     = 2
+} PuntSeekPosition;
+
 

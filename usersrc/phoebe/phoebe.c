@@ -1,5 +1,6 @@
 #include "cursor.h"
 #include "desktop.h"
+#include "dock.h"
 #include "inter_process.h"
 #include "keys.h"
 #include "rendering.h"
@@ -16,9 +17,6 @@ int main() {
     initCursor();
     prepareRender();
     drawRender();
-
-    spawn("minesweeper.elf");
-    spawn("demo.elf");
 
     bool running = true;
     uint64_t lastButtons = 0;
@@ -75,6 +73,8 @@ int main() {
                 uint64_t pressed = buttons & ~lastButtons;
                 lastButtons = buttons;
                 if (pressed & PUNT_MOUSE_LEFT) {
+                    const char* command = dockCommandAt(p);
+                    if (command) { spawn(command); break; }
                     int64_t id = windowUnder(getCursorPosition());
                     if (id < 0)
                         break;

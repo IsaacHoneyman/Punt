@@ -1,8 +1,11 @@
 #pragma once
-#include "desktop.h"
 #include <stdint.h>
 #include <sprite.h>
 #include <font.h>
+#include "draw.h"
+
+static constexpr colour TITLE_BAR     = 0x1C1A2E;
+static constexpr colour WINDOW_EDGE   = 0x37335A;
 
 int64_t initRendering();
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "cpu/fpu.hpp"
+#include "filesystem/file_table.hpp"
 #include "inter_process.h"
 #include "lib/ring_buffer.hpp"
 #include "lib/types.hpp"
@@ -45,6 +46,8 @@ struct Task {
     RingBuffer<PuntMessage, 16> mailbox; // dont touch directly, requires interrupt guard
 
     Task* next{nullptr}; // circular task set
+
+    DescriptorTable descriptors;
 
     alignas(16) u8 fpuState[FloatingPointUnit::SIZE]; // floating point registers
 
