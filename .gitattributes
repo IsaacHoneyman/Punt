@@ -2,3 +2,5 @@
 *.S linguist-language=Assembly
 kernelsrc/boot/limine/limine.h linguist-vendored
 external/** -linguist-vendored
+usersrc/libc/sprite.c linguist-generated
+usersrc/libc/font.c linguist-generated

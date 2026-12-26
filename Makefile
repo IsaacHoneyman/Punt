@@ -44,6 +44,23 @@ USER_ELFS    := $(USER_PROGS:%=build/usersrc/%.elf)
 LIBC_SRCS    := $(shell find usersrc/libc -name '*.S' -o -name '*.c' 2>/dev/null)
 LIBC_OBJS    := $(LIBC_SRCS:usersrc/%=build/usersrc/%.o) $(SHARED_SRCS:shared/%=build/shared/user/%.o)
 
+DOOM_COMMIT := e257a09527062bfb986b6e5e0780839b6cbd5b71
+DOOM_DIR    := external/doomgeneric/doomgeneric
+DOOM_WAD    := external/doom1.wad
+DOOM_DEB    := http://archive.ubuntu.com/ubuntu/pool/multiverse/d/doom-wad-shareware/doom-wad-shareware_1.9.fixed-4_all.deb
+DOOM_SHA256 := 837636443793eb1fe00222a80681914f55b34c5ac886f3087682b187e9bc99c5
+DOOM_NAMES  := dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_loop d_main d_mode d_net \
+               f_finale f_wipe g_game hu_lib hu_stuff info i_cdmus i_endoom i_joystick i_scale i_sound \
+               i_system i_timer memio m_argv m_bbox m_cheat m_config m_controls m_fixed m_menu m_misc \
+               m_random p_ceilng p_doors p_enemy p_floor p_inter p_lights p_map p_maputl p_mobj p_plats \
+               p_pspr p_saveg p_setup p_sight p_spec p_switch p_telept p_tick p_user r_bsp r_data \
+               r_draw r_main r_plane r_segs r_sky r_things sha1 sounds statdump st_lib st_stuff s_sound \
+               tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc i_input \
+               i_video doomgeneric
+DOOM_OBJS   := $(DOOM_NAMES:%=build/doom/%.o)
+DOOM_SIZE   := -DDOOMGENERIC_RESX=1280 -DDOOMGENERIC_RESY=800
+DOOM_CFLAGS := $(filter-out -std=% -W%,$(USER_CFLAGS)) -std=gnu99 -w -DNORMALUNIX -DLINUX $(DOOM_SIZE)
+
 # Fullscreen; 1:1 on a 1920x1080 monitor, as limine.conf sets that resolution (Ctrl+Alt+F toggles fullscreen)
 QEMU := qemu-system-x86_64 -M q35 -m 256m -cdrom $(ISO) -serial stdio -no-reboot \
         -display gtk,full-screen=on,zoom-to-fit=on
@@ -98,6 +115,27 @@ build/usersrc/$(1).elf: $$(filter build/usersrc/$(1)/%,$$(USER_OBJS)) $$(LIBC_OB
 endef
 $(foreach p,$(USER_PROGS),$(eval $(call USER_PROGRAM,$(p))))
 
+external/doomgeneric:
+	git init -q $@
+	git -C $@ fetch -q --depth=1 https://github.com/ozkl/doomgeneric.git $(DOOM_COMMIT)
+	git -C $@ checkout -q FETCH_HEAD
+
+$(DOOM_WAD):
+	@mkdir -p build/wad
+	curl -fsSL -o build/wad/doom.deb $(DOOM_DEB)
+	echo '$(DOOM_SHA256)  build/wad/doom.deb' | sha256sum --check --quiet
+	dpkg-deb --extract build/wad/doom.deb build/wad
+	cp build/wad/usr/share/games/doom/doom1.wad $@
+	rm -rf build/wad
+
+$(DOOM_OBJS): build/doom/%.o: | external/doomgeneric
+	@mkdir -p $(dir $@)
+	$(CC) $(DOOM_CFLAGS) -MMD -MP -c $(DOOM_DIR)/$*.c -o $@
+
+$(filter build/usersrc/doom/%,$(USER_OBJS)): USER_CFLAGS += -isystem $(DOOM_DIR) $(DOOM_SIZE)
+$(filter build/usersrc/doom/%,$(USER_OBJS)): | external/doomgeneric
+build/usersrc/doom.elf: $(DOOM_OBJS)
+
 # Link all objects into the kernel ELF
 $(KERNEL): $(OBJS) kernelsrc/kernel.ld
 	$(LD) $(LDFLAGS) $(OBJS) -o $@
@@ -108,11 +146,11 @@ $(KERNEL): $(OBJS) kernelsrc/kernel.ld
 # build/initrd.list holds the program list and is rewritten only when that list changes (checked every
 # time make starts), so adding or deleting a program folder repacks the archive even if no ELF is newer.
 INITRD_LIST := build/initrd.list
-$(shell mkdir -p build; echo '$(USER_ELFS)' | cmp -s - $(INITRD_LIST) || echo '$(USER_ELFS)' > $(INITRD_LIST))
+$(shell mkdir -p build; echo '$(USER_ELFS) $(DOOM_WAD)' | cmp -s - $(INITRD_LIST) || echo '$(USER_ELFS) $(DOOM_WAD)' > $(INITRD_LIST))
 
-$(INITRD): $(USER_ELFS) $(INITRD_LIST)
+$(INITRD): $(USER_ELFS) $(DOOM_WAD) $(INITRD_LIST)
 	tar --format=ustar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
-	    -cf $@ -C build/usersrc $(notdir $(USER_ELFS))
+	    -cf $@ -C build/usersrc $(notdir $(USER_ELFS)) -C $(CURDIR)/external $(notdir $(DOOM_WAD))
 
 # Limine's prebuilt bootloader files, fetched on the first build (limine/ is gitignored). Pinned to the
 # release the kernel is tested with; kernelsrc/boot/limine/limine.h should match it. To upgrade, change
@@ -138,7 +176,7 @@ $(ISO): $(KERNEL) $(INITRD) limine.conf | limine
 	    iso_root -o $@
 
 run: $(ISO)
-	$(QEMU)
+	$(QEMU) -accel kvm -cpu host
 
 # Log every interrupt/exception and wait for GDB on port 1234
 debug: $(ISO)
@@ -147,4 +185,4 @@ debug: $(ISO)
 clean:
 	rm -rf build iso_root
 
--include $(OBJS:.o=.d) $(USER_OBJS:.o=.d) $(SHARED_SRCS:shared/%=build/shared/user/%.d)
+-include $(OBJS:.o=.d) $(DOOM_OBJS:.o=.d) $(USER_OBJS:.o=.d) $(SHARED_SRCS:shared/%=build/shared/user/%.d)

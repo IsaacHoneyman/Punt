@@ -8,3 +8,5 @@
 -fno-asynchronous-unwind-tables
 -Ilibc/include
 -I../shared
+-isystem
+../external/doomgeneric/doomgeneric

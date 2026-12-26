@@ -63,13 +63,16 @@ void PhysicalMemory::init(limine_memmap_response *map) {
                 setFree(f);
                 ++totalFrames;
             }
+        } else if (e->type == LIMINE_MEMMAP_EXECUTABLE_AND_MODULES) {
+            totalFrames += e->length / FRAME_SIZE;
+            usedFrames += e->length / FRAME_SIZE;
         }
     }
 
     for (usize f{bitmapPhys / FRAME_SIZE}; f < (bitmapPhys / FRAME_SIZE) + bitmapPages; ++f)
         setUsed(f);
 
-    usedFrames = bitmapPages;
+    usedFrames += bitmapPages;
     setUsed(0); // never used in practice so doesnt effect counters
 }
 

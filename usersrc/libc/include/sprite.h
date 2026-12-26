@@ -10,6 +10,7 @@ typedef struct {
 extern const Sprite MINE_SPRITE;
 extern const Sprite BACKGROUND_SPRITE;
 extern const Sprite CROSS_SPRITE;
+extern const Sprite DOOM_SPRITE;
 extern const Sprite FLAG_SPRITE;
 extern const Sprite ARROW_SPRITE;
 extern const Sprite RESTART_SPRITE;

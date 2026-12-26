@@ -22,7 +22,7 @@ inline constexpr u64 DISPLAY_START = SHARED_END - DISPLAY_SIZE;
 inline constexpr u64 KERNEL_RESERVE_FRAMES = 1024; // 4 mib, so kernel can't panic trying to grab memory
 
 inline constexpr u64 USER_STACK_TOP = USER_END - PAGE_SIZE;
-inline constexpr u64 USER_STACK_SIZE = 16 * KIBI_BYTES;
+inline constexpr u64 USER_STACK_SIZE = 128 * KIBI_BYTES;
 inline constexpr u64 USER_STACK_BOTTOM = USER_STACK_TOP - USER_STACK_SIZE;
 
 inline constexpr u64 STACK_SLOT = 64 * KIBI_BYTES;

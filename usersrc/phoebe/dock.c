@@ -12,6 +12,7 @@ typedef struct {
 
 static const DockItem DOCK_ITEMS[] = {
     {"minesweeper.elf", &MINE_SPRITE},
+    {"doom.elf", &DOOM_SPRITE},
 };
 static constexpr uint32_t ITEM_COUNT = sizeof(DOCK_ITEMS) / sizeof(DockItem);
 
