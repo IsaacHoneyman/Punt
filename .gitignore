@@ -21,3 +21,4 @@ CLAUDE.md
 
 external/**/bin/
 external/**/obj/
+/external/doomgeneric/

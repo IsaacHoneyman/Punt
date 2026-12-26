@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -323,4 +324,42 @@ int getchar(void) {
         inputLen = (size_t)n;
     }
     return (unsigned char)inputBuffer[inputPos++];
+}
+
+// --- Files ---
+
+struct FILE {
+    int fd;
+};
+
+FILE* fopen(const char* path, const char* mode) {
+    if (!mode || *mode != 'r') return NULL;
+    int result = open(path);
+    if (result < 0) return NULL;
+    FILE* f = malloc(sizeof(FILE));
+    if (!f) { close(result); return NULL; }
+    *f = (FILE){.fd = result};
+    return f;
+}
+
+size_t fread(void* out, size_t size, size_t count, FILE* file) {
+    if (size == 0 || count == 0) return 0;
+    ssize_t result = read(file->fd, out, size * count);
+    if (result < 0) return 0;
+    return result / size;
+}
+
+int fseek(FILE* file, long offset, int whence) {
+    return lseek(file->fd, offset, whence) < 0 ? -1 : 0;
+}
+
+long ftell(FILE *file) {
+    int64_t result = lseek(file->fd, 0, SEEK_CUR);
+    return result < 0 ? -1 : result;
+}
+
+int fclose(FILE* file) {
+    int result = close(file->fd);
+    free(file);
+    return result < 0 ? EOF : 0;
 }

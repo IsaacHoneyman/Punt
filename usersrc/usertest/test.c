@@ -535,6 +535,52 @@ static void fileChecks(void) {
           lseek(16, 0, SEEK_SET) == PuntBadFileDescriptor, "read and lseek reject fds outside the table");
 }
 
+static void stdioFileChecks(void) {
+    check(fopen("nope.txt", "r") == NULL, "fopen of a file that doesn't exist");
+    check(fopen("usertest.elf", "w") == NULL && fopen("usertest.elf", "") == NULL, "fopen for writing or with no mode");
+
+    FILE* f = fopen("usertest.elf", "rb");
+    check(f != NULL, "fopen for reading");
+    if (!f) return;
+    char a[64];
+    check(ftell(f) == 0, "ftell starts at 0");
+    check(fread(a, 1, 4, f) == 4 && memcmp(a, "\x7F" "ELF", 4) == 0 && ftell(f) == 4, "fread single bytes");
+    check(fread(a, 4, 10, f) == 10 && ftell(f) == 44, "fread returns items, not bytes");
+    check(fread(a, 0, 5, f) == 0 && fread(a, 5, 0, f) == 0 && ftell(f) == 44, "fread of nothing");
+
+    check(fseek(f, 0, SEEK_END) == 0, "fseek returns 0, not the position");
+    long size = ftell(f);
+    check(size > 4096, "fseek to the end then ftell gives the size");
+    check(fread(a, 1, 1, f) == 0, "fread at the end gives 0");
+    check(fseek(f, -10, SEEK_END) == 0 && fread(a, 4, 5, f) == 2, "a partly read item at the end isn't counted");
+    check(fseek(f, 0, 3) == -1, "fseek with an unknown whence");
+
+    unsigned char* whole = malloc(size);
+    check(whole != NULL, "malloc room for the whole file");
+    if (whole) {
+        fseek(f, 0, SEEK_SET);
+        check(fread(whole, size, 1, f) == 1 && ftell(f) == size, "fread the whole file as one item");
+        fseek(f, size / 2, SEEK_SET);
+        check(fread(a, 1, sizeof a, f) == sizeof a && memcmp(a, whole + size / 2, sizeof a) == 0,
+              "the middle of the file matches after fseek");
+        free(whole);
+    }
+    check(fread((void*)0xFFFF800000000000ull, 1, 4, f) == 0, "fread into a kernel address gives 0");
+    check(fclose(f) == 0, "fclose");
+
+    bool reopened = true;
+    for (int i = 0; i < 50; ++i) {
+        f = fopen("usertest.elf", "r");
+        reopened &= f != NULL && fclose(f) == 0;
+    }
+    check(reopened, "50 rounds of fopen and fclose don't run out of fds");
+    f = fopen("usertest.elf", "r");
+    check(f != NULL && close(3) == PuntNoError, "close the fd underneath a FILE");
+    if (!f) return;
+    check(fread(a, 1, 4, f) == 0 && ftell(f) == -1 && fseek(f, 0, SEEK_SET) == -1, "fread, ftell and fseek report a closed fd");
+    check(fclose(f) == EOF, "fclose reports a closed fd");
+}
+
 static void echoChecks(void) {
     int64_t echo = spawnServer();
     check(echo > 0, "spawn a server");
@@ -682,6 +728,7 @@ int main(int argc, char** argv) {
     pointerChecks();
     spawnChecks();
     fileChecks();
+    stdioFileChecks();
     echoChecks();
     endServer(Exit, -4, -4, "negative exit code (-4, same value as PuntMissingPid) arrives intact");
     endServer(Crash, 0, 128 + 14, "a crashing child is reported as 128 + the page fault vector");

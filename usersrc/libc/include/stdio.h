@@ -13,4 +13,14 @@ int puts(const char* s);
 
 int getchar(void);
 
+#define SEEK_SET 0 
+#define SEEK_CUR 1
+#define SEEK_END 2
+
 typedef struct FILE FILE;
+
+FILE* fopen(const char* path, const char* mode);
+size_t fread(void* out, size_t size, size_t count, FILE* file);
+int fseek(FILE* file, long offset, int whence);
+long ftell(FILE* file);
+int fclose(FILE* file);
