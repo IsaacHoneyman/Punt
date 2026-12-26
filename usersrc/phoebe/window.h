@@ -19,6 +19,7 @@ typedef struct {
 } Window;
 
 int64_t createWindow(PuntMessage msg, uint64_t* shareId);
+void updateTitle(PuntMessage msg);
 bool closeWindow(uint64_t id, uint64_t pid);
 void closeWindowsOf(uint64_t pid);
 bool presentWindow(uint64_t id, uint64_t pid);

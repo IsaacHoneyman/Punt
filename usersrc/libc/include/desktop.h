@@ -15,6 +15,7 @@ typedef enum {
     TerminateWindow = DISPLAY_IPC_CODES + 6, // Comp -> App [Window ID, Unused, Unused, Unused]
     KeyEvent        = DISPLAY_IPC_CODES + 7, // Comp -> App [Key, Symbol, Pressed, Modifiers]
     MouseEvent      = DISPLAY_IPC_CODES + 8, // Comp -> App [X, Y, New << 8 | Held, WindowID] 
+    SetWindowTitle  = DISPLAY_IPC_CODES + 9, // App -> Comp [Window ID, Unused, Title, Title]
 } DesktopMessage;
 
 typedef struct {
@@ -27,6 +28,7 @@ typedef struct {
 bool init_app();
 int64_t create_window(AppWindow* window, uint64_t width, uint64_t height, const char* title);
 int64_t present_window(AppWindow* window);
+int64_t set_window_title(AppWindow* window, const char* title);
 void close_window(AppWindow* window);
 
 int64_t wait_event(PuntMessage* msg, uint64_t ms);

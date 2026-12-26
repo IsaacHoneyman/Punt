@@ -57,9 +57,6 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
             return granted;
         }
 
-        char title[17]; title[16] = '\0';
-        memcpy(title, &msg.data[2], 16);
-
         int64_t roomX = max(1, (int64_t)screenWidth() - (int64_t)w - 40);
         int64_t roomY = max(1, (int64_t)screenHeight() - (int64_t)h - 60 - 80);
         windows[i] = (Window){.used = true, .w = w, .h = h, .id = i, .ownerPid = msg.senderPid, 
@@ -75,6 +72,13 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
     }
 
     return PuntTooMany;
+}
+
+void updateTitle(PuntMessage msg) {
+    Window* w = ownedWindow(msg.data[0], msg.senderPid);
+    if (!w) return;
+    memcpy(w->title, &msg.data[2], 16);
+    markWindow(w);
 }
 
 bool presentWindow(uint64_t id, uint64_t pid) {

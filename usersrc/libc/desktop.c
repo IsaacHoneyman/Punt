@@ -54,6 +54,12 @@ int64_t present_window(AppWindow *window) {
     return forceMessage(&(PuntMessage){ .type = PresentWindow, .data = {window->id} }); 
 }
 
+int64_t set_window_title(AppWindow *window, const char *title) {
+    PuntMessage msg = { .type = SetWindowTitle, .data = { window->id } };
+    memcpy(&msg.data[2], title, min(strlen(title), 16));
+    return forceMessage(&msg);
+}
+
 void close_window(AppWindow *window) {
     share_unmap(window->shareId);
     forceMessage(&(PuntMessage){ .type = CloseWindow, .data = {window->id} });

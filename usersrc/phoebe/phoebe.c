@@ -43,6 +43,10 @@ int main() {
                 presentWindow(msg.data[0], msg.senderPid);
                 break;
             }
+            case SetWindowTitle: {
+                updateTitle(msg);
+                break;
+            }
             case CloseWindow: {
                 closeWindow(msg.data[0], msg.senderPid);
                 break;
