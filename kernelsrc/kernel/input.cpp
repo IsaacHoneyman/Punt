@@ -1,4 +1,5 @@
 #include "input.hpp"
+#include "bytes.h" // IWYU pragma: keep
 #include "drivers/frame_buffer.hpp"
 #include "drivers/keyboard.hpp"
 #include "drivers/mouse.hpp"
@@ -9,6 +10,8 @@
 #include "system_call_codes.h"
 
 void Input::run() {
+    memcpy(Scheduler::getCurrent()->name, "input", sizeof("input"));
+
     u64 lastOwner{0};
     Keyboard::Event k;
     Mouse::Event m;

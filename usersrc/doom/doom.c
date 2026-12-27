@@ -2,6 +2,7 @@
 #include "doomkeys.h"
 #include "inter_process.h"
 #include "punt.h"
+#include "system_call_codes.h"
 #include "d_event.h"
 #include <desktop.h>
 #include <keys.h>
@@ -57,6 +58,7 @@ int DG_GetKey(int *pressed, unsigned char *key) {
 
     for (;;) {
         int64_t result = wait_event(&msg, 0);
+        if (result == PuntScaredAndAlone) exit(0);
         if (result < 0) {
             if (moved) {
                 event_t event = {.type = ev_mouse, .data1 = buttons, .data2 = dx};

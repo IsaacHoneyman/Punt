@@ -21,6 +21,8 @@ public:
 
     void setHeapStart(u64 start); // init empty heap
     i64 growHeap(u64 increment);
+    u64 mappedHeap() const { return heapMapped - heapStart; };
+    u64 usedMemory() const;
 
     i64 mapDisplay(u64 phys, u64 size);
     bool isDisplayOwner() const { return displayPages != 0; }

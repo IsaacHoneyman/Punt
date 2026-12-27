@@ -28,6 +28,9 @@ struct Task {
     Task(Task&&) noexcept = delete;
     Task& operator=(Task&&) noexcept = delete;
 
+    char name[32]{};
+    u64 cpuTicks{};
+
     u64 id{0};
     u64 wakeTick{};
     State state{State::Ready};

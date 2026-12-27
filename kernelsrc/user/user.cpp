@@ -11,6 +11,7 @@
 #include "scheduler/task.hpp"
 #include "system_call_codes.h"
 #include "user/elf.hpp"
+#include "lib/util.hpp"
 
 [[noreturn]] void User::startTask() {
     Task* t = Scheduler::getCurrent();
@@ -35,5 +36,7 @@ i64 User::spawn(const char *line, u64 parentPid) {
     memcpy(virt, line, String::len(line) + 1);
     Task* t = Scheduler::spawnUser(space, entry, USER_STACK_TOP - 256, true, parentPid);
     if (!t) return PuntNoMemory; // spawnUser takes care of 
+    t->name[min(nameLen, 31ul)] = '\0';
+    memcpy(t->name, name, min(nameLen, 31ul));
     return t->id;
 }

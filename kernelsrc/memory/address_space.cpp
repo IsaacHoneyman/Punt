@@ -56,6 +56,21 @@ AddressSpace::~AddressSpace() {
     freeTable(pt4Virt, 4, 256);
 }
 
+u64 AddressSpace::usedMemory() const {
+    auto countFrames = [](this auto& self, u64* table, int level, int first = 512) -> u64 {
+        if (level == 0) return 1;
+
+        u64 frames{1};
+        for (int i = 0; i < first; ++i) {
+            if (table[i] & Paging::Present)
+                frames += self(Memory::toVirtual<u64>(table[i] & ADDRESS_MASK), level - 1);
+        }
+        return frames;
+    };
+
+    return (countFrames(pt4Virt, 4, 256) - displayPages) * PAGE_SIZE;
+}
+
 void AddressSpace::setHeapStart(u64 start) {
     if (heapStart != 0)
         return;

@@ -8,6 +8,7 @@
 #include "memory/heap.hpp"
 #include "memory/physical.hpp"
 #include "scheduler/scheduler.hpp"
+#include "scheduler/task.hpp"
 #include "system_call_codes.h"
 #include "user/elf.hpp"
 #include "user/user.hpp"
@@ -26,7 +27,8 @@ constexpr char HELP_MESSAGE[] =
     "sleep <ms>    sleep for given milliseconds\n"
     "reboot        restart the CPU, (kills a VM)\n"
     "run <program> loads and executes a user program\n"
-    "ls            list the files in the initrd\n";
+    "ls            list the files in the initrd\n"
+    "ps            list all processes and associated information\n";
 
 constexpr char UNKNOWN_COMMAND_MESSAGE[] = "Unknown command: type help | testhelp for list of commands";
 
@@ -83,6 +85,32 @@ void listFiles() {
     }
 }
 
+const char* stateName(Task::State state) {
+    switch (state) {
+        case Task::State::Ready:    return "ready   ";
+        case Task::State::Running:  return "running ";
+        case Task::State::Sleeping: return "sleeping";
+        case Task::State::Blocked:  return "blocked ";
+        case Task::State::Finished: return "finished";
+        case Task::State::Zombie:   return "zombie  ";
+    }
+    return "unknown ";
+}
+
+void processStatus() {
+    InterruptGuard g;
+
+    KernelConsole::writeFAccent("  ID  PARENT  STATE       CPU MS   MEM KIB  HEAP KIB  MAIL  NAME\n");
+
+    Task* t = Scheduler::getCurrent();
+    do {
+        KernelConsole::writeFAccent(Pad{t->id, 4}, Pad{t->parentId, 8}, "  ", stateName(t->state), Pad{t->cpuTicks, 10},
+            Pad{t->space ? t->space->usedMemory() >> 10 : 0, 10}, Pad{t->space ? t->space->mappedHeap() >> 10 : 0, 10}, Pad{t->mailbox.count(), 6}, "  ", t->name, "\n");
+        t = t->next;
+    }
+    while (t != Scheduler::getCurrent());
+}
+
 void run(const char* args, usize argsLen) {
     if (argsLen == 0) { respond("usage: run <program>\n"); return; }
     i64 result = User::spawn(args, 0);
@@ -111,6 +139,7 @@ void runCommand(const char *cmd, const char *args, usize argsLen) {
     else if ((match("reboot")) || (match("exit"))) reboot();
     else if (matchAllowArgs("run")) run(args, argsLen);
     else if (match("ls")) listFiles();
+    else if (match("ps")) processStatus();
     else if (!Tests::run(cmd, argsLen)) respond(UNKNOWN_COMMAND_MESSAGE);
 }
 

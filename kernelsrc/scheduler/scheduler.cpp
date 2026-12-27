@@ -14,6 +14,7 @@
 #include "system_call_codes.h"
 #include "user/system_call.hpp"
 #include "user/user.hpp"
+#include "bytes.h" // IWYU pragma: export
 
 namespace {
 
@@ -28,6 +29,7 @@ u64 getSlotBase(u64 slot) { return STACK_START + slot * STACK_SLOT + (STACK_SLOT
 
 // Runs with interrupts off
 void onTick(u64 tick) {
+    ++current->cpuTicks;
     bool woke{false};
     for (Task* t = current->next; t != current; t = t->next) {
         if ((t->state == Task::State::Blocked || t->state == Task::State::Sleeping) && t->wakeTick <= tick) {
@@ -48,9 +50,11 @@ void idleTask() {
 
 void Scheduler::init() {
     current = new Task(); // set up kmain as a task
+    memcpy(current->name, "kmain", sizeof("kmain"));
     current->state = Task::State::Running;
     current->next = current;
     idle = Scheduler::spawn(idleTask);
+    memcpy(idle->name, "idle", sizeof("idle"));
     PIntervalTimer::setTickHook(onTick);
 }
 

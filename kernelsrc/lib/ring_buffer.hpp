@@ -10,6 +10,7 @@ class RingBuffer {
 public:
     bool empty() const { return head == tail; }
     bool full() const  { return head - tail == N; }
+    usize count() const { return head - tail; }
 
     [[nodiscard]]
     bool push(const T& in) {
