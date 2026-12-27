@@ -90,11 +90,12 @@ int main() {
                 }
 
                 if (pressed & PUNT_MOUSE_LEFT) {
-                    const char* command = dockCommandAt(p);
-                    if (command) { spawn(command); break; }
-                    int64_t id = windowUnder(getCursorPosition());
-                    if (id < 0)
+                    int64_t id = windowUnder(p);
+                    if (id < 0) {
+                        const char* command = dockCommandAt(p);
+                        if (command) spawn(command);
                         break;
+                    }
                     raiseWindow(id);
 
                     Window* w = windowAt(id);
@@ -108,9 +109,15 @@ int main() {
                         } else if (uptime_ms() - w->closeAskedAt > 1000) { // force it
                             kill(w->ownerPid);
                         }
+                    } else if (overMaximiseButton(w, p)) {
+                        toggleMaximised(w);
+                        break;
+                        break;
                     } else if (p.y < w->y) {
-                        dragging = id;
-                        grab = (Point){p.x - w->x, p.y - w->y};
+                        if (!w->maximised) {
+                            dragging = id;
+                            grab = (Point){p.x - w->x, p.y - w->y};
+                        }
                     } else if (w->wantsMouse) {
                         captured = id;
                         moveCursor(0, 0);
@@ -131,11 +138,12 @@ int main() {
 
                 Window* w = focusedWindow();
                 if (w && dragging < 0) {
-                    int64_t x = p.x - w->x;
-                    int64_t y = p.y - w->y;
-                    if (x >= 0 && x < w->w && y >= 0 && y < w->h) {
+                    Rect area = imageArea(w);
+                    int64_t x = p.x - area.x;
+                    int64_t y = p.y - area.y;
+                    if (x >= 0 && x < area.w && y >= 0 && y < area.h) {
                         PuntMessage event = {.type = MouseEvent,
-                            .data = {x, y, (pressed << 8) | buttons, w->id}};
+                            .data = {x * w->w / area.w, y * w->h / area.h, (pressed << 8) | buttons, w->id}};
                         ipc_send(w->ownerPid, &event);
                     }
                 }

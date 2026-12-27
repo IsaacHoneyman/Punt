@@ -37,6 +37,25 @@ void draw_sprite(Canvas* canvas, const Sprite* sprite, int64_t x, int64_t y, uin
     }
 }
 
+void draw_sprite256(Canvas *canvas, const Sprite256 *sprite, int64_t x, int64_t y, uint8_t scale) {
+    int64_t left = max(x, canvas->left), right  = min(x + (int64_t)sprite->width * scale, canvas->right);
+    int64_t top  = max(y, canvas->top),  bottom = min(y + (int64_t)sprite->height * scale, canvas->bottom);
+
+    for (int64_t sy = (top - y) / scale; y + sy * scale < bottom; ++sy) {
+        int64_t blockTop = max(y + sy * scale, top), blockBottom = min(y + (sy + 1) * scale, bottom);
+        for (int64_t sx = (left - x) / scale; x + sx * scale < right; ++sx) {
+            int64_t pixel = sy * sprite->width + sx;
+            uint8_t index = sprite->pixels[pixel];
+            if (index == 255) continue; // transparent
+            colour col = sprite->colour[index];
+            int64_t blockLeft = max(x + sx * scale, left), blockRight = min(x + (sx + 1) * scale, right);
+            for (int64_t j = blockTop; j < blockBottom; ++j)
+                for (int64_t i = blockLeft; i < blockRight; ++i)
+                    canvas->pixels[j * canvas->width + i] = col;
+        }
+    }
+}
+
 void draw_text(Canvas* canvas, const Glyph* font, const char* text, int64_t x, int64_t y, 
 colour col, bool shadow, uint8_t scale) {
     if (shadow) draw_text(canvas, font, text, x + scale, y + scale, COLOUR_TEXT_SHADOW, false, scale);

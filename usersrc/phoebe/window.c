@@ -16,7 +16,7 @@ static uint8_t windowCount;
 static void markWindow(const Window* w) {
     if (!w) return;
     markDirty(w->x - WINDOW_BORDER, w->y - WINDOW_TITLE - WINDOW_BORDER,
-              w->w + 2 * WINDOW_BORDER, w->h + WINDOW_TITLE + 2 * WINDOW_BORDER);
+              w->viewW + 2 * WINDOW_BORDER, w->viewH + WINDOW_TITLE + 2 * WINDOW_BORDER);
 }
 
 static void forceCloseWindow(uint64_t id) {
@@ -54,7 +54,7 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
 
         int64_t roomX = max(1, (int64_t)screenWidth() - (int64_t)w - 40);
         int64_t roomY = max(1, (int64_t)screenHeight() - (int64_t)h - 60 - 80);
-        windows[i] = (Window){.used = true, .w = w, .h = h, .id = i, .ownerPid = msg.senderPid, 
+        windows[i] = (Window){.used = true, .w = w, .viewW = w, .viewH = h, .h = h, .id = i, .ownerPid = msg.senderPid, 
             .x = 40 + (i * 30) % roomX, .y = 60 + (i * 50) % roomY, .shareId = id, .pixels = pixels};
         memcpy(windows[i].title, &msg.data[2], 16);
         *shareId = id;
@@ -80,8 +80,24 @@ bool presentWindow(uint64_t id, uint64_t pid) {
     Window* win = ownedWindowAt(id, pid);
     if (!win) return false;
     win->presented = true;
-    markDirty(win->x, win->y, win->w, win->h);
+    markDirty(win->x, win->y, win->viewW, win->viewH);
     return true;
+}
+
+Rect imageArea(const Window *w) {
+    Rect r;
+    if (w->viewW * w->h < w->viewH * w->w) { // width limiting factor
+        r.w = w->viewW;
+        r.h = w->viewW * w->h / w->w;
+    }
+    else {
+        r.w = w->viewH * w->w / w->h;
+        r.h = w->viewH;
+    }
+
+    r.x = w->x + (w->viewW - r.w) / 2;
+    r.y = w->y + (w->viewH - r.h) / 2;
+    return r;
 }
 
 Window* windowAt(uint64_t id) {
@@ -107,17 +123,23 @@ Window* focusedWindow() {
 int64_t windowUnder(Point p) {
     for (int8_t i = windowCount - 1; i >= 0; --i) {
         Window w = windows[windowPriority[i]];
-        if (p.x >= w.x - WINDOW_BORDER && p.x < w.x + w.w + WINDOW_BORDER 
-        &&  p.y >= w.y - WINDOW_BORDER - WINDOW_TITLE && p.y < w.y + w.h + WINDOW_BORDER) 
+        if (p.x >= w.x - WINDOW_BORDER && p.x < w.x + w.viewW + WINDOW_BORDER 
+        &&  p.y >= w.y - WINDOW_BORDER - WINDOW_TITLE && p.y < w.y + w.viewH + WINDOW_BORDER) 
             return windowPriority[i];
     }  
     return -1;
 }
 
 bool overCloseButton(const Window* w, Point p) {
-    int64_t left = w->x + w->w - CLOSE_MARGIN - CLOSE_SIZE;
-    int64_t top = w->y - WINDOW_TITLE + CLOSE_MARGIN;
-    return p.x >= left && p.x < left + CLOSE_SIZE && p.y >= top && p.y < top + CLOSE_SIZE;
+    int64_t left = w->x + w->viewW - CONTROL_MARGIN - CONTROL_SIZE;
+    int64_t top = w->y - WINDOW_TITLE + CONTROL_MARGIN;
+    return p.x >= left && p.x < left + CONTROL_SIZE && p.y >= top && p.y < top + CONTROL_SIZE;
+}
+
+bool overMaximiseButton(const Window* w, Point p) {
+    int64_t left = w->x + w->viewW - 2 * (CONTROL_MARGIN + CONTROL_SIZE);
+    int64_t top = w->y - WINDOW_TITLE + CONTROL_MARGIN;
+    return p.x >= left && p.x < left + CONTROL_SIZE && p.y >= top && p.y < top + CONTROL_SIZE;
 }
 
 bool raiseWindow(uint64_t id) {
@@ -152,4 +174,24 @@ bool closeWindow(uint64_t id, uint64_t pid) {
 void closeWindowsOf(uint64_t pid) {
     for (uint32_t i = 0; i < MAX_WINDOW_COUNT; ++i)
         if (windows[i].used && windows[i].ownerPid == pid) forceCloseWindow(i);
+}
+
+void toggleMaximised(Window *w) {
+    markWindow(w);
+    if (w->maximised) { // off
+        w->x = w->oldX;
+        w->y = w->oldY;
+        w->viewW = w->w;
+        w->viewH = w->h;
+    }
+    else { // on
+        w->oldX = w->x;
+        w->oldY = w->y;
+        w->x = WINDOW_BORDER;
+        w->y = WINDOW_TITLE + WINDOW_BORDER;
+        w->viewW = screenWidth() - 2 * WINDOW_BORDER;
+        w->viewH = screenHeight() - WINDOW_TITLE - 2 * WINDOW_BORDER;
+    }
+    w->maximised = !w->maximised;
+    markWindow(w);
 }

@@ -19,37 +19,56 @@ static constexpr colour WINDOW_FOCUSED_EDGE = 0x8B7FD6;
 static PuntDisplay display;
 static Canvas canvas;
 
+static void drawBackground(bool blurred) {
+    int64_t w = BACKGROUND_SPRITE.width, h = BACKGROUND_SPRITE.height;
+    int64_t scale = max((canvas.width + w - 1) / w, (canvas.height + h - 1) / h);
+    int64_t x = (canvas.width - w * scale) / 2, y = (canvas.height - h * scale) / 2;
+    if (blurred) draw_sprite256(&canvas, &BACKGROUND_BLURRED_SPRITE, x, y, scale);
+    else draw_sprite(&canvas, &BACKGROUND_SPRITE, x, y, scale);
+}
+
 static void prepareWindow(Window* window, colour edgeCol) {
     int64_t left = window->x - WINDOW_BORDER, top = window->y - WINDOW_TITLE - WINDOW_BORDER;
-    int64_t right = window->x + window->w, bottom = window->y + window->h;
-    int64_t outerW = window->w + 2 * WINDOW_BORDER, innerH = window->h + WINDOW_TITLE;
+    int64_t right = window->x + window->viewW, bottom = window->y + window->viewH;
+    int64_t outerW = window->viewW + 2 * WINDOW_BORDER, innerH = window->viewH + WINDOW_TITLE;
 
     draw_rect(&canvas, left, top, outerW, WINDOW_BORDER, edgeCol);
     draw_rect(&canvas, left, bottom, outerW, WINDOW_BORDER, edgeCol);
     draw_rect(&canvas, left, top + WINDOW_BORDER, WINDOW_BORDER, innerH, edgeCol);
     draw_rect(&canvas, right, top + WINDOW_BORDER, WINDOW_BORDER, innerH, edgeCol);
-    draw_rect(&canvas, window->x, window->y - WINDOW_TITLE, window->w, WINDOW_TITLE, TITLE_BAR);
+    draw_rect(&canvas, window->x, window->y - WINDOW_TITLE, window->viewW, WINDOW_TITLE, TITLE_BAR);
 
-    draw_sprite(&canvas, &CROSS_SPRITE, right - CLOSE_MARGIN - CLOSE_SIZE, window->y - WINDOW_TITLE + CLOSE_MARGIN, 2);
+    draw_sprite(&canvas, &CROSS_SPRITE, right - CONTROL_MARGIN - CONTROL_SIZE, window->y - WINDOW_TITLE + CONTROL_MARGIN, 2);
+    draw_sprite(&canvas, &MAXIMISE_SPRITE, right - 2 * (CONTROL_MARGIN + CONTROL_SIZE), window->y - WINDOW_TITLE + CONTROL_MARGIN, 2);
 
-    draw_text(&canvas, EVANS_FONT, window->title, window->x + CLOSE_MARGIN, window->y - WINDOW_TITLE + 4, COLOUR_TEXT, true, 2);
+    draw_text(&canvas, EVANS_FONT, window->title, window->x + CONTROL_MARGIN, window->y - WINDOW_TITLE + 4, COLOUR_TEXT, true, 2);
 
-    for (int64_t y = max(0, canvas.top - window->y); y < min(window->h, canvas.bottom - window->y); ++y)
-        for (int64_t x = max(0, canvas.left - window->x); x < min(window->w, canvas.right - window->x); ++x)
-            canvas.pixels[(window->y + y) * canvas.width + (window->x + x)] = window->pixels[y * window->w + x];
+    Rect area = imageArea(window);
+    int64_t stepX = (window->w << 16) / area.w, stepY = (window->h << 16) / area.h;
+
+    for (int64_t y = max(0, canvas.top - area.y); y < min(area.h, canvas.bottom - area.y); ++y) {
+        int64_t srcY = (y * stepY) >> 16;
+        for (int64_t x = max(0, canvas.left - area.x); x < min(area.w, canvas.right - area.x); ++x) {
+            int64_t srcX = (x * stepX) >> 16;
+            canvas.pixels[(area.y + y) * canvas.width + (area.x + x)] = window->pixels[srcY * window->w + srcX];
+        }
+    }
 }
 
 void prepareRender(bool prepareCursor) {
-    int64_t bw = BACKGROUND_SPRITE.width, bh = BACKGROUND_SPRITE.height;
-    int64_t scale = max((canvas.width + bw - 1) / bw, (canvas.height + bh - 1) / bh);
-    draw_sprite(&canvas, &BACKGROUND_SPRITE, (canvas.width - bw * scale) / 2,
-    (canvas.height - bh * scale) / 2, scale);
-    draw_text_centred(&canvas, EVANS_MONO_FONT, "Punt OS", canvas.width / 2, 50, COLOUR_TEXT, true, 6);
-
-    drawDock(&canvas);
-
+    uint64_t first = 0;
+    bool covered = false;
     Window* w, *focused = focusedWindow();
-    for (uint64_t i = 0; (w = windowAtPriority(i)); ++i)    
+    for (uint64_t i = 0; (w = windowAtPriority(i)); ++i)
+        if (w->maximised) { first = i; covered = true; }
+
+    drawBackground(covered);
+    if (!covered) {
+        draw_text_centred(&canvas, EVANS_MONO_FONT, "Punt OS", canvas.width / 2, 50, COLOUR_TEXT, true, 6);
+        drawDock(&canvas);
+    }
+
+    for (uint64_t i = first; (w = windowAtPriority(i)); ++i)
         prepareWindow(w, w == focused ? WINDOW_FOCUSED_EDGE : WINDOW_EDGE);
     
     if (prepareCursor) {

@@ -37,6 +37,7 @@ typedef struct {
 
 void draw_rect(Canvas* canvas, int64_t x, int64_t y, int64_t w, int64_t h, colour col);
 void draw_sprite(Canvas* canvas, const Sprite* sprite, int64_t x, int64_t y, uint8_t scale);
+void draw_sprite256(Canvas* canvas, const Sprite256* sprite, int64_t x, int64_t y, uint8_t scale);
 void draw_text(Canvas* canvas, const Glyph* font, const char* text, int64_t x, int64_t y, 
     colour col, bool shadow, uint8_t scale);
 void draw_text_centred(Canvas* canvas, const Glyph* font, const char* text, 

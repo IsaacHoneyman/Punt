@@ -58,8 +58,7 @@ DOOM_NAMES  := dummy am_map doomdef doomstat dstrings d_event d_items d_iwad d_l
                tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc i_input \
                i_video doomgeneric
 DOOM_OBJS   := $(DOOM_NAMES:%=build/doom/%.o)
-DOOM_SIZE   := -DDOOMGENERIC_RESX=1280 -DDOOMGENERIC_RESY=800
-DOOM_CFLAGS := $(filter-out -std=% -W%,$(USER_CFLAGS)) -std=gnu99 -w -DNORMALUNIX -DLINUX $(DOOM_SIZE)
+DOOM_CFLAGS := $(filter-out -std=% -W%,$(USER_CFLAGS)) -std=gnu99 -w -DNORMALUNIX -DLINUX
 
 # Fullscreen; 1:1 on a 1920x1080 monitor, as limine.conf sets that resolution (Ctrl+Alt+F toggles fullscreen)
 QEMU := qemu-system-x86_64 -M q35 -m 256m -cdrom $(ISO) -serial stdio -no-reboot \
@@ -132,7 +131,7 @@ $(DOOM_OBJS): build/doom/%.o: | external/doomgeneric
 	@mkdir -p $(dir $@)
 	$(CC) $(DOOM_CFLAGS) -MMD -MP -c $(DOOM_DIR)/$*.c -o $@
 
-$(filter build/usersrc/doom/%,$(USER_OBJS)): USER_CFLAGS += -isystem $(DOOM_DIR) $(DOOM_SIZE)
+$(filter build/usersrc/doom/%,$(USER_OBJS)): USER_CFLAGS += -isystem $(DOOM_DIR)
 $(filter build/usersrc/doom/%,$(USER_OBJS)): | external/doomgeneric
 build/usersrc/doom.elf: $(DOOM_OBJS)
 
