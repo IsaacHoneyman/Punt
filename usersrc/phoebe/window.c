@@ -13,11 +13,6 @@ static Window windows[MAX_WINDOW_COUNT];
 static uint8_t windowPriority[MAX_WINDOW_COUNT];
 static uint8_t windowCount;
 
-static Window* ownedWindow(uint64_t id, uint64_t pid) {
-    if (id >= MAX_WINDOW_COUNT || !windows[id].used || windows[id].ownerPid != pid) return NULL;
-    return &windows[id];
-}
-
 static void markWindow(const Window* w) {
     if (!w) return;
     markDirty(w->x - WINDOW_BORDER, w->y - WINDOW_TITLE - WINDOW_BORDER,
@@ -75,14 +70,14 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
 }
 
 void updateTitle(PuntMessage msg) {
-    Window* w = ownedWindow(msg.data[0], msg.senderPid);
+    Window* w = ownedWindowAt(msg.data[0], msg.senderPid);
     if (!w) return;
     memcpy(w->title, &msg.data[2], 16);
     markWindow(w);
 }
 
 bool presentWindow(uint64_t id, uint64_t pid) {
-    Window* win = ownedWindow(id, pid);
+    Window* win = ownedWindowAt(id, pid);
     if (!win) return false;
     win->presented = true;
     markDirty(win->x, win->y, win->w, win->h);
@@ -91,6 +86,11 @@ bool presentWindow(uint64_t id, uint64_t pid) {
 
 Window* windowAt(uint64_t id) {
     if (id >= MAX_WINDOW_COUNT || !windows[id].used) return NULL;
+    return &windows[id];
+}
+
+Window* ownedWindowAt(uint64_t id, uint64_t pid) {
+    if (id >= MAX_WINDOW_COUNT || !windows[id].used || windows[id].ownerPid != pid) return NULL;
     return &windows[id];
 }
 
@@ -144,7 +144,7 @@ void moveWindow(Window* w, int64_t x, int64_t y) {
 }
 
 bool closeWindow(uint64_t id, uint64_t pid) {
-    if (!ownedWindow(id, pid)) return false;
+    if (!ownedWindowAt(id, pid)) return false;
     forceCloseWindow(id);
     return true;
 }

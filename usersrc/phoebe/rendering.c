@@ -39,7 +39,7 @@ static void prepareWindow(Window* window, colour edgeCol) {
             canvas.pixels[(window->y + y) * canvas.width + (window->x + x)] = window->pixels[y * window->w + x];
 }
 
-void prepareRender() {
+void prepareRender(bool prepareCursor) {
     int64_t bw = BACKGROUND_SPRITE.width, bh = BACKGROUND_SPRITE.height;
     int64_t scale = max((canvas.width + bw - 1) / bw, (canvas.height + bh - 1) / bh);
     draw_sprite(&canvas, &BACKGROUND_SPRITE, (canvas.width - bw * scale) / 2,
@@ -52,8 +52,10 @@ void prepareRender() {
     for (uint64_t i = 0; (w = windowAtPriority(i)); ++i)    
         prepareWindow(w, w == focused ? WINDOW_FOCUSED_EDGE : WINDOW_EDGE);
     
-    Point p = getCursorPosition(); // already clamped
-    draw_sprite(&canvas, &ARROW_SPRITE, p.x, p.y, 1);
+    if (prepareCursor) {
+        Point p = getCursorPosition(); // already clamped
+        draw_sprite(&canvas, &ARROW_SPRITE, p.x, p.y, 1);
+    }
 }
 
 void markDirty(int64_t x, int64_t y, int64_t w, int64_t h) {

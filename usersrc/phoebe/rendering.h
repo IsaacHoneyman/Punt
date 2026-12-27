@@ -11,7 +11,7 @@ int64_t initRendering();
 
 void markDirty(int64_t x, int64_t y, int64_t w, int64_t h);
 bool isDirty();
-void prepareRender();
+void prepareRender(bool prepareCursor);
 void drawRender();
 
 uint64_t screenWidth(void);

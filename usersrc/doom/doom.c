@@ -2,8 +2,10 @@
 #include "doomkeys.h"
 #include "inter_process.h"
 #include "punt.h"
+#include "d_event.h"
 #include <desktop.h>
 #include <keys.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,6 +37,7 @@ static AppWindow window;
 void DG_Init() {
     if (!init_app()) exit(1);
     if (create_window(&window, DOOMGENERIC_RESX, DOOMGENERIC_RESY, "Doom") < 0) exit(1);
+    capture_mouse(&window, true);
 }
 
 void DG_DrawFrame() {
@@ -47,12 +50,31 @@ void DG_SleepMs(uint32_t ms) { sleep_ms(ms); }
 void DG_SetWindowTitle(const char *title) { set_window_title(&window, title); }
 
 int DG_GetKey(int *pressed, unsigned char *key) {
+    static int dx, buttons;
+    static bool moved;
+
     PuntMessage msg;
 
     for (;;) {
         int64_t result = wait_event(&msg, 0);
-        if (result < 0) return 0; // nothing to do
+        if (result < 0) {
+            if (moved) {
+                event_t event = {.type = ev_mouse, .data1 = buttons, .data2 = dx};
+                D_PostEvent(&event);
+                dx = 0;
+                moved = false;
+            }
+            return 0;
+        }        
         if (msg.type == TerminateWindow) exit(0);
+
+        if (msg.type == MouseMove) {
+            dx += (int64_t)msg.data[0];
+            buttons = msg.data[2] & 0xFF; // only held
+            moved = true;
+            continue;
+        }
+        
         if (msg.type != KeyEvent) continue;
 
         *pressed = msg.data[2];

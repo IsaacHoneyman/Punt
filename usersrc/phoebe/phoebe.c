@@ -15,12 +15,12 @@ int main() {
         return result;
 
     initCursor();
-    prepareRender();
+    prepareRender(true);
     drawRender();
 
     bool running = true;
     uint64_t lastButtons = 0;
-    int64_t dragging = -1;
+    int64_t dragging = -1, captured = -1;
     Point grab = {0, 0};
     for (;;) {
         uint64_t frame_end = uptime_ms() + 16;
@@ -58,25 +58,37 @@ int main() {
                 break;
             }
             case PuntKeyEvent: {
-                if (msg.data[0] == KeyEscape && msg.data[2] && 
-                msg.data[3] & PUNT_MOD_SHIFT && msg.data[3] & PUNT_MOD_CTRL) {
-                    running = false;
-                    break;
+                if (msg.data[0] == KeyEscape) {
+                    captured = -1;
+                    moveCursor(0, 0);
+                    if (msg.data[2] && msg.data[3] & PUNT_MOD_SHIFT && msg.data[3] & PUNT_MOD_CTRL) {
+                        running = false;
+                        break;
+                    }
                 }
-                msg.type =
-                    KeyEvent; // punt events can be sent by user processes
+                msg.type = KeyEvent; // punt events can't be sent by user processes
                 Window* w = focusedWindow();
                 if (w)
                     ipc_send(w->ownerPid, &msg);
                 break;
             }
             case PuntMouseEvent: {
-                moveCursor(msg.data[0], msg.data[1]);
+                Window* capturer = windowAt(captured);
+                if (!capturer || !capturer->wantsMouse) captured = -1;
+                if (captured == -1) moveCursor(msg.data[0], msg.data[1]);
+
                 Point p = getCursorPosition();
 
                 uint64_t buttons = msg.data[2];
                 uint64_t pressed = buttons & ~lastButtons;
                 lastButtons = buttons;
+
+                if (captured != -1) {
+                    ipc_send(capturer->ownerPid, &(PuntMessage) {.type = MouseMove, 
+                        .data = {msg.data[0], msg.data[1], (pressed << 8) | buttons, captured}});
+                    break;
+                }
+
                 if (pressed & PUNT_MOUSE_LEFT) {
                     const char* command = dockCommandAt(p);
                     if (command) { spawn(command); break; }
@@ -99,6 +111,9 @@ int main() {
                     } else if (p.y < w->y) {
                         dragging = id;
                         grab = (Point){p.x - w->x, p.y - w->y};
+                    } else if (w->wantsMouse) {
+                        captured = id;
+                        moveCursor(0, 0);
                     }
                 }
 
@@ -126,6 +141,11 @@ int main() {
                 }
                 break;
             }
+            case CaptureMouse: {
+                Window* w = ownedWindowAt(msg.data[0], msg.senderPid);
+                if (w) w->wantsMouse = msg.data[1];
+                break;
+            }
             }
         }
 
@@ -133,7 +153,7 @@ int main() {
             break;
 
         if (isDirty()) {
-            prepareRender();
+            prepareRender(captured == -1);
             drawRender();
         }
 

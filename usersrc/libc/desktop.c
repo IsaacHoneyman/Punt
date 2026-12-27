@@ -65,6 +65,10 @@ void close_window(AppWindow *window) {
     forceMessage(&(PuntMessage){ .type = CloseWindow, .data = {window->id} });
 }
 
+int64_t capture_mouse(AppWindow *window, bool on) {
+    return forceMessage(&(PuntMessage){ .type = CaptureMouse, .data = {window->id, on}});
+}
+
 int64_t wait_event(PuntMessage *msg, uint64_t ms) {
     int64_t result = ipc_receive(msg, ms);
     if (result == PuntTimeout && compositor_pid() != compositorPid)

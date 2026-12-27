@@ -14,7 +14,7 @@ typedef struct {
     uint64_t closeAskedAt;
     uint32_t* pixels;
     int64_t w, h, x, y;
-    bool used, presented;
+    bool used, presented, wantsMouse;
     char title[17]; // 1 extra for \0
 } Window;
 
@@ -25,6 +25,7 @@ void closeWindowsOf(uint64_t pid);
 bool presentWindow(uint64_t id, uint64_t pid);
 
 Window* windowAt(uint64_t id);
+Window* ownedWindowAt(uint64_t id, uint64_t pid);
 Window* windowAtPriority(uint64_t id);
 Window* focusedWindow();
 int64_t windowUnder(Point p);
