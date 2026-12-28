@@ -17,7 +17,7 @@ typedef struct {
     uint32_t* pixels;
     int64_t w, h, x, y;
     int64_t viewW, viewH, oldX, oldY;
-    bool used, presented, wantsMouse, maximised;
+    bool used, presented, wantsMouse, maximised, canMaximise;
     char title[17]; // 1 extra for \0
 } Window;
 

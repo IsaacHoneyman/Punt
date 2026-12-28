@@ -18,6 +18,7 @@ typedef enum {
     SetWindowTitle  = DISPLAY_IPC_CODES + 9,  // App -> Comp [Window ID, Unused, Title, Title]
     CaptureMouse    = DISPLAY_IPC_CODES + 10, // App -> Comp [Window ID, On, Unused, Unused]
     MouseMove       = DISPLAY_IPC_CODES + 11, // Comp -> App [DX, DY, Buttons, WindowID]
+    AllowMaximise   = DISPLAY_IPC_CODES + 12, // App -> Comp [Window ID, On, Unused, Unused]
 } DesktopMessage;
 
 typedef struct {
@@ -32,6 +33,8 @@ int64_t create_window(AppWindow* window, uint64_t width, uint64_t height, const 
 int64_t present_window(AppWindow* window);
 int64_t set_window_title(AppWindow* window, const char* title);
 void close_window(AppWindow* window);
+
+int64_t allow_window_maximise(AppWindow* window, bool on);
 int64_t capture_mouse(AppWindow* window, bool on);
 
 int64_t wait_event(PuntMessage* msg, uint64_t ms);

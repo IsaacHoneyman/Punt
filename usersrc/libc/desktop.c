@@ -65,6 +65,10 @@ void close_window(AppWindow *window) {
     forceMessage(&(PuntMessage){ .type = CloseWindow, .data = {window->id} });
 }
 
+int64_t allow_window_maximise(AppWindow *window, bool on) {
+    return forceMessage(&(PuntMessage){ .type = AllowMaximise, .data = {window->id, on}});
+}
+
 int64_t capture_mouse(AppWindow *window, bool on) {
     return forceMessage(&(PuntMessage){ .type = CaptureMouse, .data = {window->id, on}});
 }

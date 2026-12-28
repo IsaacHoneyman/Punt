@@ -224,10 +224,11 @@ i64 Scheduler::kill(u64 id, u64 parentId) {
 
 void Scheduler::exit(i64 code) {
     InterruptGuard g;
-    if (current->parentId) {
-        PuntMessage msg{.senderPid = 0, .type = PuntChildExited, .data = {current->id, (u64)code} };
-        InterProcess::send(current->parentId, msg);
-    }
+    PuntMessage msg{.senderPid = 0, .type = PuntChildExited, .data = {current->id, (u64)code} };
+
+    u64 owner = FrameBuffer::get().getOwnerPid();
+    if (owner && owner != current->parentId) InterProcess::send(FrameBuffer::get().getOwnerPid(), msg);
+    if (current->parentId) InterProcess::send(current->parentId, msg);
 
     for (Task* t = current->next; t != current; t = t->next) {
         if (t->parentId == current->id) {

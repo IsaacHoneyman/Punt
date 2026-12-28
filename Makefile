@@ -148,8 +148,10 @@ INITRD_LIST := build/initrd.list
 $(shell mkdir -p build; echo '$(USER_ELFS) $(DOOM_WAD)' | cmp -s - $(INITRD_LIST) || echo '$(USER_ELFS) $(DOOM_WAD)' > $(INITRD_LIST))
 
 $(INITRD): $(USER_ELFS) $(DOOM_WAD) $(INITRD_LIST)
+	@mkdir -p build/stripped
+	for f in $(USER_ELFS); do llvm-strip-20 -o build/stripped/$$(basename $$f) $$f || exit 1; done
 	tar --format=ustar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
-	    -cf $@ -C build/usersrc $(notdir $(USER_ELFS)) -C $(CURDIR)/external $(notdir $(DOOM_WAD))
+	    -cf $@ -C build/stripped $(notdir $(USER_ELFS)) -C $(CURDIR)/external $(notdir $(DOOM_WAD))
 
 # Limine's prebuilt bootloader files, fetched on the first build (limine/ is gitignored). Pinned to the
 # release the kernel is tested with; kernelsrc/boot/limine/limine.h should match it. To upgrade, change

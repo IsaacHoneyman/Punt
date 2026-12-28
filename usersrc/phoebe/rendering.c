@@ -39,7 +39,8 @@ static void prepareWindow(Window* window, colour edgeCol) {
     draw_rect(&canvas, window->x, window->y - WINDOW_TITLE, window->viewW, WINDOW_TITLE, TITLE_BAR);
 
     draw_sprite(&canvas, &CROSS_SPRITE, right - CONTROL_MARGIN - CONTROL_SIZE, window->y - WINDOW_TITLE + CONTROL_MARGIN, 2);
-    draw_sprite(&canvas, &MAXIMISE_SPRITE, right - 2 * (CONTROL_MARGIN + CONTROL_SIZE), window->y - WINDOW_TITLE + CONTROL_MARGIN, 2);
+    if (window->canMaximise)
+        draw_sprite(&canvas, &MAXIMISE_SPRITE, right - 2 * (CONTROL_MARGIN + CONTROL_SIZE), window->y - WINDOW_TITLE + CONTROL_MARGIN, 2);
 
     draw_text(&canvas, EVANS_FONT, window->title, window->x + CONTROL_MARGIN, window->y - WINDOW_TITLE + 4, COLOUR_TEXT, true, 2);
 

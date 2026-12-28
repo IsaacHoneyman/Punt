@@ -3,6 +3,8 @@
 
 struct PuntMessage;
 struct PuntDisplay;
+struct MemoryInfo;
+struct FileInfo;
 
 void sleep_ms(uint64_t ms); 
 uint64_t uptime_ms(void);
@@ -23,3 +25,7 @@ int64_t wait_pid(uint64_t pid, int64_t* code); // 0 or a PuntError, exit code in
 
 int64_t claim_display(struct PuntDisplay* display);
 uint64_t compositor_pid(); 
+
+int64_t memory_info(struct MemoryInfo* info);
+int64_t file_info(struct FileInfo* info, uint64_t id);
+

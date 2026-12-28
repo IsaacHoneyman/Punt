@@ -55,7 +55,7 @@ int64_t createWindow(PuntMessage msg, uint64_t* shareId) {
         int64_t roomX = max(1, (int64_t)screenWidth() - (int64_t)w - 40);
         int64_t roomY = max(1, (int64_t)screenHeight() - (int64_t)h - 60 - 80);
         windows[i] = (Window){.used = true, .w = w, .viewW = w, .viewH = h, .h = h, .id = i, .ownerPid = msg.senderPid, 
-            .x = 40 + (i * 30) % roomX, .y = 60 + (i * 50) % roomY, .shareId = id, .pixels = pixels};
+            .x = 40 + (i * 30) % roomX, .y = 60 + (i * 50) % roomY, .shareId = id, .pixels = pixels, .canMaximise = true};
         memcpy(windows[i].title, &msg.data[2], 16);
         *shareId = id;
 
@@ -137,6 +137,7 @@ bool overCloseButton(const Window* w, Point p) {
 }
 
 bool overMaximiseButton(const Window* w, Point p) {
+    if (!w->canMaximise) return false;
     int64_t left = w->x + w->viewW - 2 * (CONTROL_MARGIN + CONTROL_SIZE);
     int64_t top = w->y - WINDOW_TITLE + CONTROL_MARGIN;
     return p.x >= left && p.x < left + CONTROL_SIZE && p.y >= top && p.y < top + CONTROL_SIZE;

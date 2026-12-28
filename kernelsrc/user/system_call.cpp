@@ -4,6 +4,7 @@
 #include "display.h"
 #include "drivers/frame_buffer.hpp"
 #include "filesystem/file_table.hpp"
+#include "filesystem/initrd.hpp"
 #include "memory/hhdm.hpp"
 #include "drivers/pic.hpp"
 #include "drivers/serial.hpp"
@@ -14,10 +15,13 @@
 #include "lib/util.hpp"
 #include "memory/memory_layout.hpp"
 #include "memory/paging.hpp"
+#include "memory/physical.hpp"
 #include "scheduler/scheduler.hpp"
 #include "system_call_codes.h"
 #include "memory/shared.hpp"
 #include "bytes.h" // IWYU pragma: keep
+#include "system_info.h"
+#include "user/elf.hpp"
 #include "user/user.hpp"
 
 namespace {
@@ -133,6 +137,15 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = Scheduler::getCurrent()->descriptors.close(frame->rdi);
             break;
         }
+        case PuntFileInfo: {
+            if (!isUser(frame->rdi, sizeof(MemoryInfo), true)) { frame->rax = PuntBadAddress; break; }
+            const Initrd::File* file = Initrd::get(frame->rsi);
+            if (!file) {frame->rax = PuntNoFile; break; }
+            FileInfo f{.name{}, .size = file->size, .isProgram = Elf::valid(file->data, file->size) };
+            memcpy(f.name, file->name, 101);
+            memcpy(reinterpret_cast<FileInfo*>(frame->rdi), f.name, sizeof(FileInfo));
+            break;
+        }
         // Memory
         case PuntGrowHeap:
             frame->rax = Scheduler::getCurrent()->space->growHeap(frame->rdi);
@@ -152,6 +165,12 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             frame->rax = Scheduler::getCurrent()->space->unmapShared(frame->rdi /* id */); break;
         case PuntShareGrant:
             frame->rax = Shared::grant(frame->rdi /* id */, frame->rsi /* pid */); break;
+        case PuntMemoryInfo:
+            if (!isUser(frame->rdi, sizeof(MemoryInfo), true)) { frame->rax = PuntBadAddress; break; }
+            *(reinterpret_cast<MemoryInfo*>(frame->rdi)) = 
+                {.usedBytes = PhysicalMemory::getUsedFrames() * PAGE_SIZE, 
+                .totalBytes = PhysicalMemory::getTotalFrames() * PAGE_SIZE };
+            break; 
         // IPC
         case PuntSend: {
             u64 pid{frame->rdi};

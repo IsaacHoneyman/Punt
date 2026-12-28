@@ -18,12 +18,14 @@ typedef enum {
     PuntOpen          = 0x12,
     PuntSeek          = 0x13,
     PuntClose         = 0x14,
+    PuntFileInfo      = 0x15,
     // Memory - 0x20 - 0x2F
     PuntGrowHeap      = 0x20,
     PuntShareCreate   = 0x21,
     PuntShareMap      = 0x22,
     PuntShareUnmap    = 0x23,
     PuntShareGrant    = 0x24,
+    PuntMemoryInfo    = 0x25,
     // IPC - 0x30 - 0x3F
     PuntSend          = 0x30,
     PuntReceive       = 0x31,

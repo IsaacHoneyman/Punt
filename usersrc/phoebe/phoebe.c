@@ -154,6 +154,12 @@ int main() {
                 if (w) w->wantsMouse = msg.data[1];
                 break;
             }
+            case AllowMaximise: {
+                Window* w = ownedWindowAt(msg.data[0], msg.senderPid);
+                markDirty(w->x, w->y - WINDOW_TITLE, w->viewW, WINDOW_TITLE);
+                if (w && !w->maximised) w->canMaximise = msg.data[1];
+                break;
+            }
             }
         }
 

@@ -11,6 +11,7 @@ typedef struct {
 } DockItem;
 
 static const DockItem DOCK_ITEMS[] = {
+    {"terminal.elf", &TERMINAL_SPRITE},
     {"minesweeper.elf", &MINE_SPRITE},
     {"doom.elf", &DOOM_SPRITE},
 };
