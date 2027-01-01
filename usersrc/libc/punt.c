@@ -27,3 +27,4 @@ uint64_t compositor_pid() { return system_call0(PuntDisplayOwner); }
 
 int64_t memory_info(struct MemoryInfo *info) { return system_call1(PuntMemoryInfo, (uint64_t)info); }
 int64_t file_info(struct FileInfo* info, uint64_t id) { return system_call2(PuntFileInfo, (uint64_t)info, id); }
+int64_t process_info(struct ProcessInfo *info, uint64_t id) { return system_call2(PuntProcessInfo, (uint64_t)info, id); }

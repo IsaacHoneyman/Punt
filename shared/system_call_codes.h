@@ -12,6 +12,7 @@ typedef enum {
     PuntSpawn         = 0x05,
     PuntWait          = 0x06,
     PuntKill          = 0x07,
+    PuntProcessInfo   = 0x08,
     // Files - 0x10 - 0x1F
     PuntWrite         = 0x10,
     PuntRead          = 0x11,

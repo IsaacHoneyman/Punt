@@ -55,6 +55,17 @@ struct Task {
     alignas(16) u8 fpuState[FloatingPointUnit::SIZE]; // floating point registers
 
     bool isValid() const { return stack.valid() && (!space || space->valid()); } // nullptr is okay (i.e. kernel)
+    const char* paddedStateName() const {
+        switch (state) {
+            case Task::State::Ready:    return "ready   ";
+            case Task::State::Running:  return "running ";
+            case Task::State::Sleeping: return "sleeping";
+            case Task::State::Blocked:  return "blocked ";
+            case Task::State::Finished: return "finished";
+            case Task::State::Zombie:   return "zombie  ";
+        }
+        return "unknown ";
+    }
 };
 
 extern "C" void switchTo(u64* saveRsp, u64 newRsp);

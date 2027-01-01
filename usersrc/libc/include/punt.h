@@ -5,6 +5,7 @@ struct PuntMessage;
 struct PuntDisplay;
 struct MemoryInfo;
 struct FileInfo;
+struct ProcessInfo;
 
 void sleep_ms(uint64_t ms); 
 uint64_t uptime_ms(void);
@@ -28,4 +29,4 @@ uint64_t compositor_pid();
 
 int64_t memory_info(struct MemoryInfo* info);
 int64_t file_info(struct FileInfo* info, uint64_t id);
-
+int64_t process_info(struct ProcessInfo* info, uint64_t id);

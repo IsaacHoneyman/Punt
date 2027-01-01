@@ -85,18 +85,6 @@ void listFiles() {
     }
 }
 
-const char* stateName(Task::State state) {
-    switch (state) {
-        case Task::State::Ready:    return "ready   ";
-        case Task::State::Running:  return "running ";
-        case Task::State::Sleeping: return "sleeping";
-        case Task::State::Blocked:  return "blocked ";
-        case Task::State::Finished: return "finished";
-        case Task::State::Zombie:   return "zombie  ";
-    }
-    return "unknown ";
-}
-
 void processStatus() {
     InterruptGuard g;
 
@@ -104,7 +92,7 @@ void processStatus() {
 
     Task* t = Scheduler::getCurrent();
     do {
-        KernelConsole::writeFAccent(Pad{t->id, 4}, Pad{t->parentId, 8}, "  ", stateName(t->state), Pad{t->cpuTicks, 10},
+        KernelConsole::writeFAccent(Pad{t->id, 4}, Pad{t->parentId, 8}, "  ", t->paddedStateName(), Pad{t->cpuTicks, 10},
             Pad{t->space ? t->space->usedMemory() >> 10 : 0, 10}, Pad{t->space ? t->space->mappedHeap() >> 10 : 0, 10}, Pad{t->mailbox.count(), 6}, "  ", t->name, "\n");
         t = t->next;
     }

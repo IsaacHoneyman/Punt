@@ -176,8 +176,17 @@ static void memory() {
 
 static void file() {
     FileInfo info;
+    respond("%-48s%12s  %s\n", "NAME", "SIZE", "TYPE");
     for (uint64_t i = 0; file_info(&info, i) == PuntNoError; ++i)
-        respond("%s | size: %lu bytes | type: %s\n", info.name, info.size, info.isProgram ? "Program" : "Unknown");
+        respond("%-48.48s%12lu  %s\n", info.name, info.size, info.isProgram ? "Program" : "Unknown");
+}
+
+static void processes() {
+    ProcessInfo info;
+    respond("  ID  PARENT  STATE       CPU MS   MEM KIB  HEAP KIB  MAIL  NAME\n");
+    for (uint64_t i = 0; process_info(&info, i) == PuntNoError; ++i)
+        respond("%4lu%8lu  %-8s%10lu%10lu%10lu%6u  %.20s\n", info.id, info.parentId, info.state,
+            info.cpuTicks, info.mem / 1024, info.heap / 1024, info.mail, info.name);
 }
 
 static void runCommand() {
@@ -195,6 +204,7 @@ static void runCommand() {
         "run <program>  start a program\n"
         "mem            display memory information\n"
         "ls             display all files\n"
+        "ps             display all processes\n"
         "exit           close the terminal\n"
         "\n"
         "Up / Down for previous commands, Shift + Up / Down to scroll\n");
@@ -205,6 +215,7 @@ static void runCommand() {
     else if (!strcmp(input, "run")) run(args);
     else if (!strcmp(input, "mem")) memory();
     else if (!strcmp(input, "ls")) file();
+    else if (!strcmp(input, "ps")) processes();
     else if (!strcmp(input, "exit")) exit(0);
     else respond("unknown command '%s', try help\n", input);
 }

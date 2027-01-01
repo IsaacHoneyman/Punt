@@ -85,6 +85,29 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
         }
         case PuntKill: 
             frame->rax = Scheduler::kill(frame->rdi, Scheduler::getCurrent()->id); break;
+        case PuntProcessInfo: {
+            if (!isUser(frame->rdi, sizeof(ProcessInfo), true)) { frame->rax = PuntBadAddress; break; }
+            InterruptGuard g;
+            Task* t = Scheduler::getCurrent();
+            frame->rax = PuntMissingPid;
+            u64 index{0};
+            do {
+                if (index == frame->rsi) {
+                    ProcessInfo pi{.id = t->id, .parentId = t->parentId, .state{}, .cpuTicks = t->cpuTicks,
+                    .mem = t->space ? t->space->usedMemory() : 0, .heap = t->space ? t->space->mappedHeap() : 0, 
+                    .mail = static_cast<u8>(t->mailbox.count()), .name{} };
+                    memcpy(pi.state, t->paddedStateName(), 9);
+                    memcpy(pi.name, t->name, 32);
+                    memcpy(reinterpret_cast<ProcessInfo*>(frame->rdi), &pi, sizeof(ProcessInfo));
+                    frame->rax = PuntNoError;
+                    break;
+                }
+                t = t->next;
+                ++index;
+            } while (t != Scheduler::getCurrent());
+
+            break;
+        }
         // File
         case PuntWrite: { // u64 fd, char* buf, u64 len
             u64 fd = frame->rdi, len = frame->rdx;
@@ -138,7 +161,7 @@ extern "C" void systemCallDispatch(SystemCall::Frame* frame) {
             break;
         }
         case PuntFileInfo: {
-            if (!isUser(frame->rdi, sizeof(MemoryInfo), true)) { frame->rax = PuntBadAddress; break; }
+            if (!isUser(frame->rdi, sizeof(FileInfo), true)) { frame->rax = PuntBadAddress; break; }
             const Initrd::File* file = Initrd::get(frame->rsi);
             if (!file) {frame->rax = PuntNoFile; break; }
             FileInfo f{.name{}, .size = file->size, .isProgram = Elf::valid(file->data, file->size) };
